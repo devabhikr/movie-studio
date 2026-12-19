@@ -209,9 +209,11 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     <div class="row">
       <label>Voice <select id="vVoice" style="max-width:15em"><option value="">Loading voices…</option></select></label>
       <label><input type="checkbox" id="vUseVoice" checked> use voice</label>
+      <button id="vTestVoice" class="sm" title="Hear a short sample with this voice before making all of them">🔊 Test voice</button>
       <button id="vMakeVoices" class="sm go">Make voices</button>
     </div>
     <p class="hint" id="voiceInfo">Same voices as ProDraw. Kokoro is the most natural. "New" voices can laugh or sigh: write [laughs] or [sighs] in the text. The first time, the voice downloads once (160 to 390 MB), then it works offline.</p>
+    <p class="hint">Tap <b>Test voice</b> to hear the first lines of your story (about 10 seconds) with this voice, so you can compare voices quickly. All "New" voices share one download, and all Kokoro voices share another, so trying more voices of the same kind costs no extra download.</p>
     <canvas id="cv" width="1280" height="720" style="width:100%;border-radius:10px;background:#000;margin-top:10px;display:block"></canvas>
     <div class="row" style="margin-top:8px">
       <button id="vPlay" class="go">▶ Preview</button>
@@ -904,16 +906,58 @@ function getMix(){ if(!mixCtx){ mixCtx = new AudioContext(); mixDest = mixCtx.cr
 const VOICE_KEY = 'mes.voice';
 async function loadVoices(){
   try { voiceMod = await import('./voice.js'); } catch(e){ $('vVoice').innerHTML = '<option value="">Voices not available here</option>'; return; }
-  const list = voiceMod.VOICES.filter(v => v.engine === 'kokoro' || v.engine === 'supertonic');
-  const grp = (lang, label) => `<optgroup label="${label}">` + list.filter(v => v.lang === lang).map(v => `<option value="${v.id}">${esc(v.name)}</option>`).join('') + '</optgroup>';
-  $('vVoice').innerHTML = grp('en', 'English') + grp('hi', 'Hindi');
+  const list = voiceMod.VOICES.filter(v => v.engine === 'kokoro' || v.engine === 'supertonic' || v.engine === 'pc');
+  const name = v => v.engine === 'pc' ? 'PC voice (Chatterbox) · most human, needs ProDraw Voice running on this computer' : v.name;
+  const grp = (lang, label) => { const vs = list.filter(v => v.lang === lang); return vs.length ? `<optgroup label="${label}">` + vs.map(v => `<option value="${v.id}">${esc(name(v))}</option>`).join('') + '</optgroup>' : ''; };
+  $('vVoice').innerHTML = Object.entries(VOICE_LANGS).map(([code, label]) => grp(code, label)).join('');
   let want = ''; try{ want = localStorage.getItem(VOICE_KEY) || ''; }catch(e){}
-  $('vVoice').value = list.some(v => v.id === want) ? want : ($('pLang').value === 'Hindi' ? 'kokoro-hf_alpha' : 'kokoro-af_heart'); voiceState(); }
+  $('vVoice').value = list.some(v => v.id === want) ? want : bestVoice(voiceLang()); voiceState(); }
+// voice languages, and which one fits the story language chosen under Explain prompt
+const VOICE_LANGS = {hi: 'Hindi', en: 'English', es: 'Spanish', pt: 'Portuguese', fr: 'French', ar: 'Arabic', id: 'Indonesian', ko: 'Korean', ja: 'Japanese'};
+// Marathi, Nepali and Bhojpuri use the same letters as Hindi, so a Hindi voice can read them (test it first)
+const STORY_TO_VOICE = {English: 'en', Hindi: 'hi', Hinglish: 'hi', Marathi: 'hi', Nepali: 'hi', Bhojpuri: 'hi', Spanish: 'es', Portuguese: 'pt', French: 'fr', Arabic: 'ar', Indonesian: 'id', Korean: 'ko', Japanese: 'ja'};
+const voiceLang = () => STORY_TO_VOICE[$('pLang').value] || null;
+const bestVoice = lang => ({en: 'kokoro-af_heart', hi: 'kokoro-hf_alpha'})[lang] || (lang ? `st-${lang}-F1` : 'kokoro-af_heart');
+$('pLang').addEventListener('change', () => { if(!voiceMod) return; const want = voiceLang(), cur = voiceMod.VOICES.find(v => v.id === $('vVoice').value);
+  if(!want){ toast(`No voice speaks ${$('pLang').value} yet. Captions still work; you can try the PC voice or test a Hindi voice.`); return; }
+  if(cur?.lang === want) return; $('vVoice').value = bestVoice(want); $('vVoice').onchange(); toast(`Voice changed to ${VOICE_LANGS[want]} to match the story`); });
 async function voiceState(){ const id = $('vVoice').value; if(!voiceMod || !id) return; const info = voiceMod.VOICES.find(v => v.id === id);
   let have = false; try{ have = await voiceMod.voiceDownloaded(id); }catch(e){}
-  if(busy) return; $('voiceInfo').textContent = have ? '✓ This voice is already on this device (also shared with ProDraw). No download needed.' : `This voice downloads once (about ${info?.mb || 160} MB), then works offline. Voices you already got in ProDraw on this browser are reused.`; }
+  if(busy) return; if(info?.engine === 'pc'){ $('voiceInfo').textContent = 'PC voice: the most human voice, made by your computer. Double-click "Start ProDraw Voice" on the Desktop and wait until it says ready, then tap Test voice. It works only on the computer running it, not on the phone.'; return; }
+  $('voiceInfo').textContent = have ? '✓ This voice is already on this device (also shared with ProDraw). No download needed.' : `This voice downloads once (about ${info?.mb || 160} MB), then works offline. Voices you already got in ProDraw on this browser are reused.`; }
 $('vVoice').onchange = () => { try{ localStorage.setItem(VOICE_KEY, $('vVoice').value); }catch(e){} drawStill(); voiceState(); };
 $('vUseVoice').onchange = drawStill;
+// ---- test voice: speak only the first lines, so a voice can be tried in seconds instead of making every scene ----
+const SAMPLE = {hi: 'नमस्ते दोस्तों! आज हम आपको एक ऐसी कहानी सुनाने वाले हैं, जिसे सुनकर आप हैरान रह जाएंगे।',
+  en: 'Hey friends! Today I am going to tell you a story that will leave you speechless.',
+  es: '¡Hola amigos! Hoy les voy a contar una historia que los dejará sin palabras.',
+  pt: 'Olá, amigos! Hoje vou contar uma história que vai deixar vocês sem palavras.',
+  fr: 'Salut les amis ! Aujourd\'hui, je vais vous raconter une histoire incroyable.',
+  ar: 'مرحبا يا أصدقاء! اليوم سأحكي لكم قصة ستجعلكم بلا كلام.',
+  id: 'Halo teman-teman! Hari ini aku akan menceritakan kisah yang bikin kalian terdiam.',
+  ko: '안녕하세요 여러분! 오늘은 정말 놀라운 이야기를 들려드릴게요.',
+  ja: 'みなさん、こんにちは！今日は、きっと驚く物語をお話しします。'};
+function testText(lang){ const first = (voiceJobs()[0] || [])[1] || ''; 
+  // use the story's own first lines when they are in the voice's language, else a short sample line
+  if(first.trim() && (lang === voiceLang() || !voiceLang())){
+    const bits = first.replace(/\s+/g, ' ').trim().match(/[^.!?।…。！？؟]+[.!?।…。！？؟]*/g) || [first]; let t = '';
+    for(const b of bits){ if(t && (t + b).length > 180) break; t += b; } return t.trim().slice(0, 240); }
+  return SAMPLE[lang] || SAMPLE.en; }
+let testAudio = null; const testCache = new Map();
+$('vTestVoice').onclick = async () => {
+  if(!voiceMod) return toast('Voices are still loading'); if(busy || player) return toast('Wait, still working');
+  if(testAudio && !testAudio.paused){ testAudio.pause(); testAudio = null; return; }
+  const id = $('vVoice').value, info = voiceMod.VOICES.find(v => v.id === id), text = testText(info?.lang), key = id + '\n' + text, el = $('voiceInfo');
+  let url = testCache.get(key);
+  if(!url){ busy = true; $('vTestVoice').disabled = $('vMakeVoices').disabled = true; const t0 = performance.now();
+    try { el.textContent = 'Testing this voice…';
+      const blob = await voiceMod.speak(id, text, (l, t) => { el.textContent = `Getting the voice (only the first time)… ${t ? Math.round(l / t * 100) + '%' : Math.round(l / 1048576) + ' MB'}`; }, undefined,
+        (d, tot) => { el.textContent = `Testing this voice… line ${Math.min(d + 1, tot)} of ${tot}`; });
+      url = URL.createObjectURL(blob); testCache.set(key, url);
+      el.textContent = `Test ready in ${fmt((performance.now() - t0) / 1000)}. Playing "${text.slice(0, 60)}${text.length > 60 ? '…' : ''}". Tap Test voice again to stop.`;
+    } catch(e){ console.error(e); el.textContent = 'Voice problem: ' + (e.message || e); return; }
+    finally { busy = false; $('vTestVoice').disabled = $('vMakeVoices').disabled = false; } }
+  testAudio = new Audio(url); testAudio.play().catch(() => toast('Tap Test voice again to hear it')); };
 function timeLeft(sec){ sec = Math.round(sec); if(sec < 60) return 'less than a minute left';
   const m = Math.floor(sec / 60), h = Math.floor(m / 60); return 'about ' + (h ? h + ' h ' + (m % 60) + ' min' : m + ' min' + (m < 10 && sec % 60 >= 30 ? ' 30 s' : '')) + ' left'; }
 function voiceJobs(){ const jobs = []; if(intro.trim()) jobs.push(['intro', intro]);
