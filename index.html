@@ -166,6 +166,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
       <label>Make <select id="allKind"><option value="shot">Screenshots</option><option value="gif">GIFs</option><option value="clip">Clips</option></select></label>
       <label>Length <input id="mLen" type="number" min="1" max="15" value="4" style="width:4em"> sec</label>
       <label><input type="checkbox" id="withSound"> clip sound</label>
+      <label title="Each clip lasts as long as the narration for its scene, so all clips together are as long as the video"><input type="checkbox" id="mFit"> clips as long as the voice</label>
     </div>
     <div class="row">
       <button id="makeAll" class="go">Make for all scenes</button>
@@ -207,7 +208,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     <div class="row">
       <label>New shot every <select id="vCut"><option value="0">never (one shot per scene)</option><option value="3">3 s</option><option value="4" selected>4 s</option><option value="6">6 s</option><option value="8">8 s</option></select></label>
     </div>
-    <p class="hint">While the voice talks about a scene, the video jumps between several shots from that scene, so the picture keeps up with the words. Pick your own shots with "+ Shot now" on a scene.</p>
+    <p class="hint">While the voice talks about a scene, the video jumps between several shots from that scene, so the picture keeps up with the words. The movie plays for the whole time the voice talks, so the video is never empty, even if your GIFs or clips are shorter. When a scene is shorter than its narration, the moments just before and after it are used too. Pick your own shots with "+ Shot now" on a scene.</p>
     <div class="row">
       <label>Voice <select id="vVoice" style="max-width:15em"><option value="">Loading voices…</option></select></label>
       <label><input type="checkbox" id="vUseVoice" checked> use voice</label>
@@ -510,7 +511,7 @@ async function makeOne(sc, i){
     let blob, ext;
     if(sc.kind === 'shot'){ [blob, ext] = [await shot(sc.shot), 'jpg']; }
     else if(sc.kind === 'gif'){ [blob, ext] = [await gif(sc.shot, +$('mLen').value || 3), 'gif']; }
-    else { const r = await clip(sc.shot, +$('mLen').value || 4); blob = r.blob; ext = r.ext; }
+    else { const [t, len] = clipSpan(sc); const r = await clip(t, len); blob = r.blob; ext = r.ext; }
     dropMedia(sc); sc.media = {blob, ext, kind: sc.kind, url: URL.createObjectURL(blob)};
     return true;
   } catch(err){ console.error(err); toast('Could not make it: ' + (err.message || err)); return false; }
@@ -530,8 +531,16 @@ async function gif(t, len){
 function pickMime(){ const list = ['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
   for(const m of list) if(window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m; return ''; }
 
+// where a scene's clip starts and how long it is. With "clips as long as the voice" the clip covers the whole narration of the scene,
+// taking a little of the movie just before and after the scene when the scene itself is shorter than what is said about it.
+function sceneVoiceLen(sc){ if(!(sc.say || '').trim()) return 0; const g = segments().find(g => g.sc === sc); return g ? g.dur : 0; }
+function clipSpan(sc){
+  const own = +$('mLen').value || 4, fit = $('mFit').checked && sceneVoiceLen(sc);
+  if(!fit) return [sc.shot, Math.min(Math.max(1, own), 15)];
+  const len = Math.min(Math.ceil(fit), 120), [a, b] = footage(sc, len);
+  return [b - a > len ? Math.min(Math.max(a, sc.shot - len / 2), b - len) : a, Math.min(len, Math.max(1, b - a))]; }
 async function clip(t, len){
-  len = Math.min(Math.max(1, len), 15); const mime = pickMime(); if(!mime) throw new Error('this browser cannot record video');
+  len = Math.min(Math.max(1, len), 120); const mime = pickMime(); if(!mime) throw new Error('this browser cannot record video');
   const [w,h] = sizeFor(1280); const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
   await seek(t); g.drawImage(vid, 0, 0, w, h);
   const stream = c.captureStream(30);
@@ -559,7 +568,7 @@ $('makeAll').onclick = async () => {
     const card = $('scenes').querySelector(`[data-id="${scenes[i].id}"]`);
     if(card){ const m = card.querySelector('.empty-media, .media'); if(m) m.outerHTML = mediaHTML(scenes[i]); card.querySelector('[data-a=dl]').disabled = !scenes[i].media; card.querySelector('[data-f=kind]').value = kind; } }
   p.firstElementChild.style.width = '100%'; setTimeout(() => p.hidden = true, 800);
-  $('allInfo').textContent = `Done: ${ok} of ${scenes.length} made.`; busy = false; save(); };
+  $('allInfo').textContent = `Done: ${ok} of ${scenes.length} made.` + madeVsVideo(kind); busy = false; save(); };
 
 // ---------- GIF encoder (no library) ----------
 function encodeGIF(frames, w, h, delay){
@@ -775,10 +784,23 @@ function cutsFor(g){
   const sc = g.sc, cut = +$('vCut').value;
   if(sc.cuts && sc.cuts.length) return sc.cuts.slice();
   const one = [sc.kind === 'shot' ? sc.shot : Math.max(sc.s, sc.shot - 1)];
-  const span = sc.e - sc.s; if(!cut || span < 3) return one;
+  const [a, b] = footage(sc, g.dur), span = b - a; if(!cut || span < 3) return one;
   const n = Math.min(Math.ceil(g.dur / cut), Math.max(1, Math.floor(span / 1.5))); if(n < 2) return one;
-  const len = g.dur / n, last = Math.max(sc.s, sc.e - Math.min(len, span / n));
-  return Array.from({length: n}, (_, k) => sc.s + (last - sc.s) * k / (n - 1)); }
+  const len = g.dur / n, last = Math.max(a, b - Math.min(len, span / n));
+  return Array.from({length: n}, (_, k) => a + (last - a) * k / (n - 1)); }
+// the part of the movie used for a scene: the scene itself, or, when the narration is longer than the scene,
+// the scene plus the moments just before and after it, so the same footage is never shown twice
+function footage(sc, dur){
+  let a = sc.s, b = sc.e; const need = dur - (b - a), end = vid.duration || Infinity;
+  if(need > 0){ a -= need / 2; b += need / 2; if(a < 0){ b -= a; a = 0; } if(b > end){ a = Math.max(0, a - (b - end)); b = end; } }
+  return [a, b]; }
+// after "Make for all": how much the made files cover compared with the narrated video
+function madeVsVideo(kind){
+  if(kind === 'shot' || !scenes.some(sc => (sc.say || '').trim())) return '';
+  const S = segments(), voice = S.filter(g => g.sc).reduce((a, g) => a + g.dur, 0);
+  const made = scenes.reduce((a, sc) => a + (kind === 'clip' ? clipSpan(sc)[1] : Math.min(+$('mLen').value || 3, 6)), 0);
+  if(made >= voice * .95) return ` Together they last ${fmt(made)}, as long as the narration.`;
+  return ` Together they last ${fmt(made)}, but the narration of the scenes is ${fmt(voice)}. That is fine for this app: the video plays the movie itself while each scene is talked about, so nothing is empty.` + (kind === 'clip' ? ' To get clips that fill the whole time for another editor, tick "clips as long as the voice" and make them again.' : ''); }
 function nextCut(g, t){ if(!g.cuts || g.cuts.length < 2) return; const k = Math.min(g.cuts.length - 1, Math.floor(t / (g.dur / g.cuts.length)));
   if(k !== g.cut){ g.cut = k; vid.currentTime = g.cuts[k]; } }
 

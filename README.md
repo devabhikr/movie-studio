@@ -4,9 +4,9 @@ A one-page app for making movie explanation videos. It runs in the phone or comp
 
 1. Open a movie and its subtitles (.srt / .vtt), or read the subtitles built into an MKV / WebM / MP4, or make subtitles from the sound (small Whisper model, runs on the device).
 2. Pick scenes: auto from the subtitles, with any AI (copy prompt, paste answer), or tap "+ Scene here" while watching. Pick a video length (5, 10, 15 or 20 min), and optionally only a part of the movie, like 30:00-40:00.
-3. Make a screenshot, GIF or short clip for each scene, or download all as a zip.
+3. Make a screenshot, GIF or short clip for each scene, or download all as a zip. Tick "clips as long as the voice" to make each clip last as long as its scene's narration, so the clips fill the whole video.
 4. Copy the explain prompt, paste the AI's answer back ("Scene 1: ...").
-5. While each scene is narrated, the video cuts between several shots from that scene (every 3–8 s, or your own "+ Shot now" picks).
+5. While each scene is narrated, the video plays the movie itself and cuts between several shots from that scene (every 3–8 s, or your own "+ Shot now" picks), so it is never empty even when the GIFs or clips are short. When a scene is shorter than its narration, the moments just before and after it are used too.
 6. Pick a voice and tap Test voice to hear the first lines in a few seconds, then Make voices. Voices: Kokoro (English, Hindi), Supertonic 3 "New" voices (Hindi, English, Spanish, Portuguese, French, Arabic, Indonesian, Korean, Japanese), and the PC voice (Chatterbox, needs ProDraw Voice running on the computer).
 7. Pick a frame style (Cinema, Split card, Comic, Breaking news) and a scene change (fade, dip to black, slide, zoom, red wipe, flash or a mix). Preview with play/pause, a seek bar, ±5 s, scene skip and 0.5× to 2× speed, then export the video (the scene changes are in the export too).
 
