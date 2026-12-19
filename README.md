@@ -3,11 +3,12 @@
 A one-page app for making movie explanation videos. It runs in the phone or computer browser, free, and nothing is uploaded.
 
 1. Open a movie and its subtitles (.srt / .vtt), or read the subtitles built into an MKV / WebM / MP4, or make subtitles from the sound (small Whisper model, runs on the device).
-2. Pick scenes: auto from the subtitles, with any AI (copy prompt, paste answer), or tap "+ Scene here" while watching.
+2. Pick scenes: auto from the subtitles, with any AI (copy prompt, paste answer), or tap "+ Scene here" while watching. Pick a video length (5, 10, 15 or 20 min), and optionally only a part of the movie, like 30:00-40:00.
 3. Make a screenshot, GIF or short clip for each scene, or download all as a zip.
 4. Copy the explain prompt, paste the AI's answer back ("Scene 1: ...").
-5. Pick a voice and tap Test voice to hear the first lines in a few seconds, then Make voices. Voices: Kokoro (English, Hindi), Supertonic 3 "New" voices (Hindi, English, Spanish, Portuguese, French, Arabic, Indonesian, Korean, Japanese), and the PC voice (Chatterbox, needs ProDraw Voice running on the computer).
-6. Pick a frame style (Cinema, Split card, Comic, Breaking news), preview, and export the video.
+5. While each scene is narrated, the video cuts between several shots from that scene (every 3–8 s, or your own "+ Shot now" picks).
+6. Pick a voice and tap Test voice to hear the first lines in a few seconds, then Make voices. Voices: Kokoro (English, Hindi), Supertonic 3 "New" voices (Hindi, English, Spanish, Portuguese, French, Arabic, Indonesian, Korean, Japanese), and the PC voice (Chatterbox, needs ProDraw Voice running on the computer).
+7. Pick a frame style (Cinema, Split card, Comic, Breaking news), preview, and export the video.
 
 Speech model: Xenova/whisper-tiny (Apache-2.0), run with @xenova/transformers 2.17.2 (Apache-2.0), files in `stt/`.
 
