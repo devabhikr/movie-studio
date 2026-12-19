@@ -144,6 +144,10 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
       <span class="hint" id="targetInfo"></span>
       <button id="autoBtn" class="go">Auto pick from subtitles</button>
     </div>
+    <div class="row">
+      <label style="flex:1">Use only this part of the movie <input id="rangeIn" placeholder="whole movie, or like 30:00-40:00" style="flex:1;min-width:12em"></label>
+    </div>
+    <p class="hint" id="rangeInfo">Leave empty to use the whole movie. Write 30:00-40:00 to make scenes only from that part. Add more parts with commas: 30:00-40:00, 1:05:00-1:12:00</p>
     <details style="margin-top:10px">
       <summary>Let AI pick the scenes</summary>
       <div class="row" style="margin-top:8px">
@@ -201,11 +205,17 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
       <label><input type="checkbox" id="vSub" checked> Subscribe button</label>
     </div>
     <div class="row">
+      <label>New shot every <select id="vCut"><option value="0">never (one shot per scene)</option><option value="3">3 s</option><option value="4" selected>4 s</option><option value="6">6 s</option><option value="8">8 s</option></select></label>
+    </div>
+    <p class="hint">While the voice talks about a scene, the video jumps between several shots from that scene, so the picture keeps up with the words. Pick your own shots with "+ Shot now" on a scene.</p>
+    <div class="row">
       <label>Voice <select id="vVoice" style="max-width:15em"><option value="">Loading voices…</option></select></label>
       <label><input type="checkbox" id="vUseVoice" checked> use voice</label>
+      <button id="vTestVoice" class="sm" title="Hear a short sample with this voice before making all of them">🔊 Test voice</button>
       <button id="vMakeVoices" class="sm go">Make voices</button>
     </div>
     <p class="hint" id="voiceInfo">Same voices as ProDraw. Kokoro is the most natural. "New" voices can laugh or sigh: write [laughs] or [sighs] in the text. The first time, the voice downloads once (160 to 390 MB), then it works offline.</p>
+    <p class="hint">Tap <b>Test voice</b> to hear the first lines of your story (about 10 seconds) with this voice, so you can compare voices quickly. All "New" voices share one download, and all Kokoro voices share another, so trying more voices of the same kind costs no extra download.</p>
     <canvas id="cv" width="1280" height="720" style="width:100%;border-radius:10px;background:#000;margin-top:10px;display:block"></canvas>
     <div class="row pvtime" style="margin-top:8px">
       <span id="pvNow">0:00</span>
@@ -228,6 +238,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     </div>
     <div class="prog" id="vProg" hidden><i></i></div>
     <p class="hint" id="vInfo"></p>
+    <p class="hint" id="lenInfo"></p>
   </section>
 </div>
 </main>
@@ -269,12 +280,12 @@ function toast(msg){ const el = $('toast'); el.textContent = msg; el.hidden = fa
 
 // ---------- storage ----------
 const KEY = 'mes.v1';
-function meta(){ return scenes.map(({id,title,s,e,shot,kind,text,say}) => ({id,title,s,e,shot,kind,text,say})); }
+function meta(){ return scenes.map(({id,title,s,e,shot,kind,text,say,cuts}) => ({id,title,s,e,shot,kind,text,say,cuts})); }
 let intro = '', outro = '';
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify({scenes:meta(), subRaw: subRaw.length < 1500000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value, trans: $('vTrans').value})); }catch(e){} }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify({scenes:meta(), subRaw: subRaw.length < 1500000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value, range: $('rangeIn').value, cut: $('vCut').value, trans: $('vTrans').value})); }catch(e){} }
 function restore(d){ if(!d) return; if(d.subRaw){ subRaw = d.subRaw; cues = parseSubs(subRaw); renderCues(); }
   if(Array.isArray(d.scenes)) scenes = d.scenes.map(x => ({...x})); videoName = d.videoName || '';
-  intro = d.intro || ''; outro = d.outro || ''; if(d.style) $('vStyle').value = d.style; if(d.channel) $('vChannel').value = d.channel; if(d.movie) $('pMovie').value = d.movie; if(d.trans) $('vTrans').value = d.trans; if(d.target){ $('vTarget').value = d.target; showTarget(); }
+  intro = d.intro || ''; outro = d.outro || ''; if(d.style) $('vStyle').value = d.style; if(d.channel) $('vChannel').value = d.channel; if(d.movie) $('pMovie').value = d.movie; if(d.range) $('rangeIn').value = d.range; if(d.cut != null) $('vCut').value = d.cut; if(d.trans) $('vTrans').value = d.trans; if(d.target){ $('vTarget').value = d.target; } showTarget();
   if(videoName && scenes.length) $('vidHint').textContent = 'Open "' + videoName + '" again to make pictures and clips. Your scenes are kept.';
   renderScenes(); }
 
@@ -346,20 +357,28 @@ let nid = Date.now();
 function newScene(s, e, shot, kind){ return {id: 'sc' + (nid++), title: '', s, e, shot, kind: kind || 'shot', text: textIn(s, e)}; }
 
 $('autoBtn').onclick = () => {
-  if(!cues.length) return toast('Load the subtitles first');
+  const R = ranges(); if(R === null) return toast('Write the part like 30:00-40:00');
+  if(!cues.length && !(R.length && vid.duration)) return toast('Load the subtitles first');
   if(scenes.length && !confirmInline('autoBtn', 'Replace scenes?')) return;
+  const use = cuesInRange(R), want = targetScenes();
   const len = 40; let out = [];
+  // no talking in the chosen part (fights, chases): cut it into equal pieces instead
+  if(!use.length){ if(!R.length) return toast('No subtitles found');
+    const total = R.reduce((a, r) => a + rangeEnd(r) - r[0], 0); const step = total / want;
+    for(const r of R){ const e = rangeEnd(r); for(let t = r[0]; t < e - 1; t += step) out.push({s: t, e: Math.min(e, t + step), n: 0}); } }
   let cur = null;
-  for(let i = 0; i < cues.length; i++){ const c = cues[i];
+  for(let i = 0; i < use.length; i++){ const c = use[i];
     if(!cur){ cur = {s: c.s, e: c.e, n: 1}; continue; }
     const gap = c.s - cur.e, dur = cur.e - cur.s;
     if((gap >= 2 && dur >= len*0.6) || dur >= len*1.5 || gap >= 8){ out.push(cur); cur = {s: c.s, e: c.e, n: 1}; }
     else { cur.e = Math.max(cur.e, c.e); cur.n++; } }
   if(cur) out.push(cur);
+  // a part cut out of the middle of a speech must not spill outside the part
+  if(R.length) out.forEach(o => { const r = R.find(r => o.e > r[0] && o.s < rangeEnd(r)); if(r){ o.s = Math.max(o.s, r[0]); o.e = Math.min(o.e, rangeEnd(r)); } });
+  out = out.filter(o => o.e - o.s >= 3);
   // keep only as many scenes as the explain video needs: join the shortest neighbours until it fits
-  const want = targetScenes();
   while(out.length > want){ let best = 0, bl = Infinity;
-    for(let i = 0; i < out.length - 1; i++){ const l = out[i+1].e - out[i].s; if(l < bl){ bl = l; best = i; } }
+    for(let i = 0; i < out.length - 1; i++){ const l = out[i+1].e - out[i].s + (sameRange(R, out[i], out[i+1]) ? 0 : 1e6); if(l < bl){ bl = l; best = i; } }
     out.splice(best, 2, {s: out[best].s, e: out[best+1].e, n: out[best].n + out[best+1].n}); }
   scenes = out.map(o => { const sc = newScene(o.s, o.e, (o.s + o.e)/2, $('allKind').value); sc.title = sc.text.split(/(?<=[.!?।])\s/)[0].slice(0, 60); return sc; });
   renderScenes(); save(); toast(scenes.length + ' scenes made'); };
@@ -369,18 +388,40 @@ const armed = {};
 function confirmInline(id, label){ const b = $(id); if(armed[id]){ clearTimeout(armed[id].t); b.textContent = armed[id].old; delete armed[id]; return true; }
   armed[id] = {old: b.textContent, t: setTimeout(() => { b.textContent = armed[id].old; delete armed[id]; }, 3000)}; b.textContent = label + ' Tap again'; return false; }
 
+// part of the movie to use: [] = whole movie, null = could not read it. Each part is [from, to] in seconds (to may be Infinity)
+function ranges(){
+  const txt = $('rangeIn').value.trim(); if(!txt) return [];
+  const out = [];
+  for(const part of txt.split(/[,;]+/)){ const p = part.trim(); if(!p) continue;
+    const m = p.match(/^([\d:.]+)\s*(?:-|–|—|to)\s*([\d:.]*|end)$/i); if(!m) return null;
+    const a = parseT(m[1]), b = m[2] && m[2].toLowerCase() !== 'end' ? parseT(m[2]) : Infinity;
+    if(isNaN(a) || isNaN(b) || !(b > a)) return null; out.push([a, b]); }
+  return out.sort((x, y) => x[0] - y[0]); }
+const rangeEnd = r => isFinite(r[1]) ? r[1] : (vid.duration || (cues.length ? cues[cues.length - 1].e : r[0] + 600));
+function cuesInRange(R){ return R && R.length ? cues.filter(c => R.some(r => c.e > r[0] && c.s < rangeEnd(r))) : cues; }
+function sameRange(R, a, b){ if(!R.length) return true; const f = o => R.findIndex(r => o.s < rangeEnd(r) && o.e > r[0]); return f(a) === f(b); }
 // about 20 s of voice per scene in the final video
 function targetScenes(){ return Math.max(3, Math.round((+$('vTarget').value || 10) * 60 / 20)); }
-function showTarget(){ $('targetInfo').textContent = `→ about ${targetScenes()} scenes`; $('aiCount').value = targetScenes(); }
+function showTarget(){ $('targetInfo').textContent = `→ about ${targetScenes()} scenes`; $('aiCount').value = targetScenes();
+  const R = ranges(), el = $('rangeInfo');
+  if(R === null) el.textContent = 'Write the part like 30:00-40:00 (from - to). Add more parts with commas.';
+  else if(!R.length) el.textContent = 'Leave empty to use the whole movie. Write 30:00-40:00 to make scenes only from that part. Add more parts with commas: 30:00-40:00, 1:05:00-1:12:00';
+  else { const total = R.reduce((a, r) => a + rangeEnd(r) - r[0], 0);
+    el.textContent = `Using ${R.map(r => fmt(r[0]) + ' to ' + (isFinite(r[1]) ? fmt(r[1]) : 'end')).join(', ')} (${fmt(total)} of movie` + (cues.length ? `, ${cuesInRange(R).length} subtitle lines)` : ')'); }
+  showLen(); }
+$('rangeIn').onchange = () => { showTarget(); save(); };
 $('vTarget').onchange = () => { showTarget(); save(); };
 showTarget();
 $('clearAll').onclick = () => { if(!scenes.length || !confirmInline('clearAll', 'Clear all?')) return; scenes.forEach(dropMedia); scenes = []; lastCapture = 0; renderScenes(); save(); };
 
 $('aiCopy').onclick = () => {
   if(!cues.length) return toast('Load the subtitles first');
+  const R = ranges(); if(R === null) return toast('Write the part like 30:00-40:00');
+  const use = cuesInRange(R); if(!use.length) return toast('No subtitles in that part of the movie');
   const n = +$('aiCount').value || 12;
-  const lines = cues.map(c => `[${fmt(c.s)}] ${c.text}`).join('\n');
-  const p = `You are helping me make a movie explanation video.\nBelow are the movie's subtitles with times.\nPick the ${n} most important scenes that tell the story from start to end (big moments, twists, ending).\nAnswer ONLY with one line per scene, in story order, in exactly this form:\nSTART --> END | short scene title\nUse times like 0:12:05. Each scene should be 10 to 90 seconds long.\n\nSUBTITLES:\n${lines}`;
+  const lines = use.map(c => `[${fmt(c.s)}] ${c.text}`).join('\n');
+  const part = R.length ? `Use ONLY this part of the movie: ${R.map(r => fmt(r[0]) + ' to ' + fmt(rangeEnd(r))).join(', ')}. Every scene must be inside it.\n` : '';
+  const p = `You are helping me make a movie explanation video.\nBelow are the movie's subtitles with times.\n${part}Pick the ${n} most important scenes that tell the story from start to end (big moments, twists, ending).\nAnswer ONLY with one line per scene, in story order, in exactly this form:\nSTART --> END | short scene title\nUse times like 0:12:05. Each scene should be 10 to 90 seconds long.\n\nSUBTITLES:\n${lines}`;
   copy(p, 'Prompt copied. Paste it in any AI.'); };
 $('aiUse').onclick = () => {
   const re = /((?:\d+:)?\d{1,2}:\d{2}(?:[.,]\d+)?)/g; const out = [];
@@ -418,10 +459,12 @@ function renderScenes(){
       <button class="sm" data-a="dl"${sc.media ? '' : ' disabled'}>Download</button>
       <button class="sm" data-a="play">▶ Watch</button>${voiceStore[sc.id] && voiceStore[sc.id].text === sc.say ? '<button class="sm" data-a="hear">🔊 Hear</button>' : ''}
       <button class="sm" data-a="here" title="Set the picture time to where the video is now">Use now</button>
+      <button class="sm" data-a="addcut" title="Add the moment the video is at now as one more shot for this scene">+ Shot now</button>
       <button class="sm" data-a="up" aria-label="Move up">↑</button>
       <button class="sm" data-a="down" aria-label="Move down">↓</button>
       <button class="sm" data-a="del" aria-label="Delete scene">✕</button>
     </div>
+    ${sc.cuts && sc.cuts.length ? `<div class="row hint">Shots: ${sc.cuts.map((t, k) => `<button class="sm" data-a="delcut" data-k="${k}" title="Remove this shot">${fmt(t)} ✕</button>`).join(' ')}</div>` : ''}
     <textarea data-f="say" rows="2" placeholder="Explain line for this scene (from the AI)" aria-label="Explain line">${esc(sc.say || '')}</textarea>
     <details><summary>What is said (${sc.text ? sc.text.split(' ').length : 0} words)</summary><p>${esc(sc.text || '(no subtitles in this time)')}</p></details>
   </article>`).join(''); }
@@ -430,7 +473,7 @@ $('scenes').addEventListener('change', e => {
   const el = e.target, card = el.closest('.scene'); if(!card) return; const sc = scenes.find(x => x.id === card.dataset.id); if(!sc) return;
   const f = el.dataset.f;
   if(f === 'title') sc.title = el.value;
-  else if(f === 'say') sc.say = el.value;
+  else if(f === 'say'){ sc.say = el.value; showLen(); }
   else if(f === 'kind') sc.kind = el.value;
   else if(f){ const t = parseT(el.value); if(isNaN(t)){ el.value = fmtMs(sc[f]); return toast('Write time like 1:23 or 0:01:23'); }
     sc[f] = t; if(f !== 'shot'){ sc.text = textIn(sc.s, sc.e); if(sc.shot < sc.s || sc.shot > sc.e) sc.shot = (sc.s+sc.e)/2; renderScenes(); } }
@@ -443,6 +486,9 @@ $('scenes').addEventListener('click', async e => {
   else if(a === 'down' && i < scenes.length-1){ [scenes[i+1], scenes[i]] = [scenes[i], scenes[i+1]]; renderScenes(); save(); }
   else if(a === 'play'){ if(!vid.src) return toast('Open the video first'); vid.currentTime = sc.s; vid.play().catch(()=>{}); vid.scrollIntoView({block:'center'}); }
   else if(a === 'here'){ if(!vid.src) return toast('Open the video first'); sc.shot = vid.currentTime; if(sc.shot < sc.s) sc.s = sc.shot; if(sc.shot > sc.e) sc.e = sc.shot; sc.text = textIn(sc.s, sc.e); renderScenes(); save(); toast('Picture time set to ' + fmt(sc.shot)); }
+  else if(a === 'addcut'){ if(!vid.src) return toast('Open the video first'); const t = vid.currentTime; sc.cuts = [...(sc.cuts || []), t].sort((x, y) => x - y);
+    if(t < sc.s) sc.s = t; if(t > sc.e) sc.e = t; sc.text = textIn(sc.s, sc.e); renderScenes(); save(); toast(`Shot ${sc.cuts.length} added at ${fmt(t)}`); }
+  else if(a === 'delcut'){ sc.cuts.splice(+b.dataset.k, 1); renderScenes(); save(); }
   else if(a === 'make'){ if(busy) return toast('Wait, still working'); busy = true; await makeOne(sc, i); busy = false; renderScenes(); }
   else if(a === 'dl') saveFile(fileName(sc, i), sc.media.blob);
   else if(a === 'hear'){ const v = voiceStore[sc.id]; if(v){ const au = new Audio(v.url); au.play().catch(() => {}); } }
@@ -600,12 +646,15 @@ const PART_MAX = 24000; // characters per prompt, so it fits in one AI chat mess
 function clipText(t, max){ t = t || ''; if(t.length <= max) return t; const h = Math.floor(max / 2); return t.slice(0, h) + ' … ' + t.slice(-h); }
 function promptHead(movie, part, parts, first, last){
   const lang = $('pLang').value, tone = {fun:'fun, simple and exciting, like a friendly YouTuber', drama:'dramatic and gripping, like a storyteller building suspense', kids:'very simple and gentle, for children'}[$('pTone').value];
-  const words = Math.max(15, Math.round((+$('vTarget').value || 10) * 60 / Math.max(1, scenes.length) * 2.5));
+  const words = wordsPerScene(), mins = +$('vTarget').value || 10;
   return `You are writing the voiceover for a YouTube movie explanation video${movie ? ' about "' + movie + '"' : ''}.\n` +
     (parts > 1 ? `This is PART ${part} of ${parts} (scenes ${first} to ${last}). ${part > 1 ? 'Continue the story from the earlier parts; do not repeat them. ' : ''}Answer only for these scenes.\n` : '') +
-    `Write in ${lang}. Tone: ${tone}.\nFor each scene, write what the narrator says while that scene is on screen: tell what happens and why it matters, in your own words. Do not copy the dialogue.\nWrite about ${words} words per scene.\n` +
+    `Write in ${lang}. Tone: ${tone}.\nFor each scene, write what the narrator says while that scene is on screen: tell what happens and why it matters, in your own words. Do not copy the dialogue.\nThe whole video must be ${mins} minutes long, so write about ${words} words per scene (never more than ${Math.round(words * 1.15)}), and keep the Intro and Outro to one short sentence each.\n` +
     (part === 1 ? `Start with one hook line labelled "Intro:". ` : '') + (part === parts ? `End with one line labelled "Outro:".` : '') +
     `\nAnswer ONLY in this form, one line per scene:\nScene ${first}: ...\nScene ${first + 1}: ...\n\n`; }
+// voice speed is about 2.5 words a second; leave time for the intro, the outro and the small pause around each scene
+function wordsPerScene(){ const n = Math.max(1, scenes.length), sec = (+$('vTarget').value || 10) * 60 - 14 - n * 1.2;
+  return Math.max(12, Math.round(Math.max(n * 5, sec) * 2.5 / n)); }
 function explainParts(){
   const movie = $('pMovie').value.trim();
   const blocks = scenes.map((sc, i) => { const t = (sc.text || '').trim(); const title = sc.title && !t.startsWith(sc.title.slice(0, 20)) ? ': ' + sc.title : '';
@@ -705,10 +754,17 @@ function srcFor(g){
   if(vid.src && vid.videoWidth) return vid;
   const m = g.sc?.media; if(m && m.kind === 'shot'){ let im = imgCache.get(m.url); if(!im){ im = new Image(); im.src = m.url; imgCache.set(m.url, im); } return im; }
   return {}; }
-async function prepare(g){
-  if(!g.sc) return;
-  if(vid.src && vid.videoWidth){ await seek(g.sc.kind === 'shot' ? g.sc.shot : Math.max(g.sc.s, g.sc.shot - 1)); if(g.sc.kind !== 'shot') await vid.play().catch(() => {}); }
-  else { const im = srcFor(g); if(im.decode) await im.decode().catch(() => {}); } }
+// the moments of the movie shown while one scene is talked about: the scene's own "+ Shot now" picks, or shots spread over the scene
+function cutsFor(g){
+  const sc = g.sc, cut = +$('vCut').value;
+  if(sc.cuts && sc.cuts.length) return sc.cuts.slice();
+  const one = [sc.kind === 'shot' ? sc.shot : Math.max(sc.s, sc.shot - 1)];
+  const span = sc.e - sc.s; if(!cut || span < 3) return one;
+  const n = Math.min(Math.ceil(g.dur / cut), Math.max(1, Math.floor(span / 1.5))); if(n < 2) return one;
+  const len = g.dur / n, last = Math.max(sc.s, sc.e - Math.min(len, span / n));
+  return Array.from({length: n}, (_, k) => sc.s + (last - sc.s) * k / (n - 1)); }
+function nextCut(g, t){ if(!g.cuts || g.cuts.length < 2) return; const k = Math.min(g.cuts.length - 1, Math.floor(t / (g.dur / g.cuts.length)));
+  if(k !== g.cut){ g.cut = k; vid.currentTime = g.cuts[k]; } }
 
 // ---- styles ----
 function drawCard(style, g, t, S){
@@ -815,12 +871,17 @@ function drawSeg(g, t, S){ cx.textBaseline = 'alphabetic'; cx.textAlign = 'left'
   if(g.type === 'scene') STYLES[st](g, t, S); else drawCard(st, g, t, S); }
 let fontsOk;
 const fontsReady = () => fontsOk ||= Promise.all(['400 40px Anton', '400 40px Bangers', '800 40px Inter', '600 40px Inter'].map(f => document.fonts.load(f).catch(() => {})));
-async function drawStill(){ await fontsReady(); const S = segments(); $('pvTotal').textContent = fmt(S.total); $('pvSeek').max = S.total;
-  if(player){ if(player.rec || player.playing) return; player.S = S; $('pvTotal').textContent = fmt(S.total); return pvSeekTo(Math.min(player.T, S.total)); }
+function showLen(){ try{ showLenNow(); }catch(e){} }
+function showLenNow(){ const el = $('lenInfo'); if(!el) return; if(!scenes.length || !scenes.some(sc => (sc.say || '').trim())){ el.textContent = ''; return; }
+  const S = segments(), goal = (+$('vTarget').value || 10) * 60, d = S.total - goal;
+  el.textContent = `Video length about ${fmt(S.total)} (your goal ${fmt(goal)}).` + (d > goal * .1 ? ` Too long by ${fmt(d)}: shorten the explain lines, delete a scene, or copy the prompt again.` : d < -goal * .15 ? ` Short by ${fmt(-d)}: add a scene or longer lines.` : ' ✓'); }
+async function drawStill(){ showLen(); await fontsReady(); const S = segments(); $('pvTotal').textContent = fmt(S.total); $('pvSeek').max = S.total;
+  if(player){ if(player.rec || player.playing) return; player.S = S; return pvSeekTo(Math.min(player.T, S.total)); }
   const g = S.find(x => x.type === 'scene') || S[0]; drawSeg(g, Math.min(g.dur * .6, 2.5), S); }
 $('vStyle').onchange = () => { save(); drawStill(); };
 $('vChannel').onchange = () => { save(); drawStill(); };
 $('vSub').onchange = drawStill;
+$('vCut').onchange = save;
 
 // ---------- preview player: play/pause, seek, ±5 s, scene jumps, speed, scene transitions ----------
 // One engine for Preview and Export. Export plays it from the start at normal speed and records the canvas.
@@ -847,11 +908,12 @@ let player = null;   // {S, T, playing, rate, i, ready, gen, rec, last, raf}
 const pvAudio = new Audio(); let pvNode = null;
 function audioOut(){ getMix(); if(!pvNode){ pvNode = mixCtx.createMediaElementSource(pvAudio); pvNode.connect(mixDest); pvNode.connect(mixCtx.destination); } }
 const segAt = (S, T) => { let i = 0; while(i < S.length - 1 && S[i + 1].at <= T) i++; return i; };
-const clipStart = sc => Math.max(sc.s, sc.shot - 1);
 const hasMovie = () => vid.src && vid.videoWidth;
+const cutAt = (g, t) => g.cuts && g.cuts.length > 1 ? Math.min(g.cuts.length - 1, Math.max(0, Math.floor(t / (g.dur / g.cuts.length)))) : 0;
 async function prepareAt(g, t){
   if(!g.sc) return;
-  if(hasMovie()) await seek(g.sc.kind === 'shot' ? g.sc.shot : clipStart(g.sc) + Math.max(0, t));
+  if(hasMovie()){ g.cuts = cutsFor(g); const k = g.cut = cutAt(g, t);
+    await seek(g.cuts[k] + (g.sc.kind === 'shot' ? 0 : Math.max(0, t - k * g.dur / g.cuts.length))); }
   else { const im = srcFor(g); if(im.decode) await im.decode().catch(() => {}); } }
 function pvOpen(){
   if(player) return player; if(!scenes.length){ toast('Add scenes first'); return null; }
@@ -892,7 +954,7 @@ function pvTick(now){
   if(P.T >= P.S.total){ P.T = P.S.total; pvDraw(); pvEnd(); return; }
   const i = segAt(P.S, P.T);
   if(P.ready && i !== P.i) pvLoad(i, i === P.i + 1);
-  if(P.ready){ pvDraw(); pvVoice(false); }
+  if(P.ready){ if(P.playing && hasMovie()) nextCut(P.S[P.i], P.T - P.S[P.i].at); pvDraw(); pvVoice(false); }
   pvUI();
   if(P.playing) P.raf = requestAnimationFrame(pvTick); }
 function pvEnd(){
@@ -966,16 +1028,58 @@ function getMix(){ if(!mixCtx){ mixCtx = new AudioContext(); mixDest = mixCtx.cr
 const VOICE_KEY = 'mes.voice';
 async function loadVoices(){
   try { voiceMod = await import('./voice.js'); } catch(e){ $('vVoice').innerHTML = '<option value="">Voices not available here</option>'; return; }
-  const list = voiceMod.VOICES.filter(v => v.engine === 'kokoro' || v.engine === 'supertonic');
-  const grp = (lang, label) => `<optgroup label="${label}">` + list.filter(v => v.lang === lang).map(v => `<option value="${v.id}">${esc(v.name)}</option>`).join('') + '</optgroup>';
-  $('vVoice').innerHTML = grp('en', 'English') + grp('hi', 'Hindi');
+  const list = voiceMod.VOICES.filter(v => v.engine === 'kokoro' || v.engine === 'supertonic' || v.engine === 'pc');
+  const name = v => v.engine === 'pc' ? 'PC voice (Chatterbox) · most human, needs ProDraw Voice running on this computer' : v.name;
+  const grp = (lang, label) => { const vs = list.filter(v => v.lang === lang); return vs.length ? `<optgroup label="${label}">` + vs.map(v => `<option value="${v.id}">${esc(name(v))}</option>`).join('') + '</optgroup>' : ''; };
+  $('vVoice').innerHTML = Object.entries(VOICE_LANGS).map(([code, label]) => grp(code, label)).join('');
   let want = ''; try{ want = localStorage.getItem(VOICE_KEY) || ''; }catch(e){}
-  $('vVoice').value = list.some(v => v.id === want) ? want : ($('pLang').value === 'Hindi' ? 'kokoro-hf_alpha' : 'kokoro-af_heart'); voiceState(); }
+  $('vVoice').value = list.some(v => v.id === want) ? want : bestVoice(voiceLang()); voiceState(); }
+// voice languages, and which one fits the story language chosen under Explain prompt
+const VOICE_LANGS = {hi: 'Hindi', en: 'English', es: 'Spanish', pt: 'Portuguese', fr: 'French', ar: 'Arabic', id: 'Indonesian', ko: 'Korean', ja: 'Japanese'};
+// Marathi, Nepali and Bhojpuri use the same letters as Hindi, so a Hindi voice can read them (test it first)
+const STORY_TO_VOICE = {English: 'en', Hindi: 'hi', Hinglish: 'hi', Marathi: 'hi', Nepali: 'hi', Bhojpuri: 'hi', Spanish: 'es', Portuguese: 'pt', French: 'fr', Arabic: 'ar', Indonesian: 'id', Korean: 'ko', Japanese: 'ja'};
+const voiceLang = () => STORY_TO_VOICE[$('pLang').value] || null;
+const bestVoice = lang => ({en: 'kokoro-af_heart', hi: 'kokoro-hf_alpha'})[lang] || (lang ? `st-${lang}-F1` : 'kokoro-af_heart');
+$('pLang').addEventListener('change', () => { if(!voiceMod) return; const want = voiceLang(), cur = voiceMod.VOICES.find(v => v.id === $('vVoice').value);
+  if(!want){ toast(`No voice speaks ${$('pLang').value} yet. Captions still work; you can try the PC voice or test a Hindi voice.`); return; }
+  if(cur?.lang === want) return; $('vVoice').value = bestVoice(want); $('vVoice').onchange(); toast(`Voice changed to ${VOICE_LANGS[want]} to match the story`); });
 async function voiceState(){ const id = $('vVoice').value; if(!voiceMod || !id) return; const info = voiceMod.VOICES.find(v => v.id === id);
   let have = false; try{ have = await voiceMod.voiceDownloaded(id); }catch(e){}
-  if(busy) return; $('voiceInfo').textContent = have ? '✓ This voice is already on this device (also shared with ProDraw). No download needed.' : `This voice downloads once (about ${info?.mb || 160} MB), then works offline. Voices you already got in ProDraw on this browser are reused.`; }
+  if(busy) return; if(info?.engine === 'pc'){ $('voiceInfo').textContent = 'PC voice: the most human voice, made by your computer. Double-click "Start ProDraw Voice" on the Desktop and wait until it says ready, then tap Test voice. It works only on the computer running it, not on the phone.'; return; }
+  $('voiceInfo').textContent = have ? '✓ This voice is already on this device (also shared with ProDraw). No download needed.' : `This voice downloads once (about ${info?.mb || 160} MB), then works offline. Voices you already got in ProDraw on this browser are reused.`; }
 $('vVoice').onchange = () => { try{ localStorage.setItem(VOICE_KEY, $('vVoice').value); }catch(e){} drawStill(); voiceState(); };
 $('vUseVoice').onchange = drawStill;
+// ---- test voice: speak only the first lines, so a voice can be tried in seconds instead of making every scene ----
+const SAMPLE = {hi: 'नमस्ते दोस्तों! आज हम आपको एक ऐसी कहानी सुनाने वाले हैं, जिसे सुनकर आप हैरान रह जाएंगे।',
+  en: 'Hey friends! Today I am going to tell you a story that will leave you speechless.',
+  es: '¡Hola amigos! Hoy les voy a contar una historia que los dejará sin palabras.',
+  pt: 'Olá, amigos! Hoje vou contar uma história que vai deixar vocês sem palavras.',
+  fr: 'Salut les amis ! Aujourd\'hui, je vais vous raconter une histoire incroyable.',
+  ar: 'مرحبا يا أصدقاء! اليوم سأحكي لكم قصة ستجعلكم بلا كلام.',
+  id: 'Halo teman-teman! Hari ini aku akan menceritakan kisah yang bikin kalian terdiam.',
+  ko: '안녕하세요 여러분! 오늘은 정말 놀라운 이야기를 들려드릴게요.',
+  ja: 'みなさん、こんにちは！今日は、きっと驚く物語をお話しします。'};
+function testText(lang){ const first = (voiceJobs()[0] || [])[1] || ''; 
+  // use the story's own first lines when they are in the voice's language, else a short sample line
+  if(first.trim() && (lang === voiceLang() || !voiceLang())){
+    const bits = first.replace(/\s+/g, ' ').trim().match(/[^.!?।…。！？؟]+[.!?।…。！？؟]*/g) || [first]; let t = '';
+    for(const b of bits){ if(t && (t + b).length > 180) break; t += b; } return t.trim().slice(0, 240); }
+  return SAMPLE[lang] || SAMPLE.en; }
+let testAudio = null; const testCache = new Map();
+$('vTestVoice').onclick = async () => {
+  if(!voiceMod) return toast('Voices are still loading'); if(busy || player?.rec) return toast('Wait, still working');
+  if(testAudio && !testAudio.paused){ testAudio.pause(); testAudio = null; return; }
+  const id = $('vVoice').value, info = voiceMod.VOICES.find(v => v.id === id), text = testText(info?.lang), key = id + '\n' + text, el = $('voiceInfo');
+  let url = testCache.get(key);
+  if(!url){ busy = true; $('vTestVoice').disabled = $('vMakeVoices').disabled = true; const t0 = performance.now();
+    try { el.textContent = 'Testing this voice…';
+      const blob = await voiceMod.speak(id, text, (l, t) => { el.textContent = `Getting the voice (only the first time)… ${t ? Math.round(l / t * 100) + '%' : Math.round(l / 1048576) + ' MB'}`; }, undefined,
+        (d, tot) => { el.textContent = `Testing this voice… line ${Math.min(d + 1, tot)} of ${tot}`; });
+      url = URL.createObjectURL(blob); testCache.set(key, url);
+      el.textContent = `Test ready in ${fmt((performance.now() - t0) / 1000)}. Playing "${text.slice(0, 60)}${text.length > 60 ? '…' : ''}". Tap Test voice again to stop.`;
+    } catch(e){ console.error(e); el.textContent = 'Voice problem: ' + (e.message || e); return; }
+    finally { busy = false; $('vTestVoice').disabled = $('vMakeVoices').disabled = false; } }
+  testAudio = new Audio(url); testAudio.play().catch(() => toast('Tap Test voice again to hear it')); };
 function timeLeft(sec){ sec = Math.round(sec); if(sec < 60) return 'less than a minute left';
   const m = Math.floor(sec / 60), h = Math.floor(m / 60); return 'about ' + (h ? h + ' h ' + (m % 60) + ' min' : m + ' min' + (m < 10 && sec % 60 >= 30 ? ' 30 s' : '')) + ' left'; }
 function voiceJobs(){ const jobs = []; if(intro.trim()) jobs.push(['intro', intro]);
@@ -1248,7 +1352,7 @@ vid.addEventListener('loadedmetadata', () => { if(!$('sttTo').value) $('sttTo').
 // ---------- start ----------
 function start(d){ if(d && d.scenes) restore(d); else { try{ restore(JSON.parse(localStorage.getItem(KEY) || 'null')); }catch(e){ renderScenes(); } } if(!scenes.length) renderScenes(); }
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({scenes: meta(), subRaw: subRaw.length < 400000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value}));
+hot?.snapshot?.(() => ({scenes: meta(), subRaw: subRaw.length < 400000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value, range: $('rangeIn').value, cut: $('vCut').value}));
 hot?.ready ? hot.ready(start) : start(hot?.data ?? null);
 }
 </script>
