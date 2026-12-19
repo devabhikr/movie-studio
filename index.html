@@ -68,6 +68,8 @@ details p{margin:4px 0;font-size:14px;white-space:pre-wrap}
 pre{white-space:pre-wrap;max-height:180px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:13px}
 kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);border-radius:4px;padding:0 5px}
 .prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px}
+.pvtime{flex-wrap:nowrap;font-variant-numeric:tabular-nums;font-size:14px}
+#pvSeek{flex:1;accent-color:var(--red);padding:0;border:0;min-height:32px}
 .prog i{display:block;height:100%;width:0;background:var(--red)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -87,7 +89,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
       <li><b>Pick scenes:</b> choose your video length (10, 15 or 20 min) and tap <i>Auto pick from subtitles</i>. Then tap <i>Make for all scenes</i> to get a picture or clip for each scene.</li>
       <li><b>Get the story text:</b> under Explain prompt, choose the language and tap <i>Copy explain prompt</i>. Paste it into ChatGPT, Claude or Gemini. Copy the AI's answer, paste it into the box below, and tap <i>Use this text</i>. For a long movie, do this for part 1, part 2 and so on.</li>
       <li><b>Voice:</b> under Make the video, pick a voice and tap <i>Make voices</i>.</li>
-      <li><b>Make the video:</b> pick a style, tap <i>Preview</i>, then <i>Export video</i>. Done!</li>
+      <li><b>Make the video:</b> pick a style and a scene change, tap <i>Preview</i> (drag the bar, skip scenes or change the speed to check it), then <i>Export video</i>. Done!</li>
     </ol>
   </details>
 </section>
@@ -205,8 +207,22 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     </div>
     <p class="hint" id="voiceInfo">Same voices as ProDraw. Kokoro is the most natural. "New" voices can laugh or sigh: write [laughs] or [sighs] in the text. The first time, the voice downloads once (160 to 390 MB), then it works offline.</p>
     <canvas id="cv" width="1280" height="720" style="width:100%;border-radius:10px;background:#000;margin-top:10px;display:block"></canvas>
-    <div class="row" style="margin-top:8px">
+    <div class="row pvtime" style="margin-top:8px">
+      <span id="pvNow">0:00</span>
+      <input type="range" id="pvSeek" min="0" max="1" step="0.01" value="0" aria-label="Preview position">
+      <span id="pvTotal">0:00</span>
+    </div>
+    <div class="row">
+      <button id="pvPrev" class="sm" aria-label="Previous scene" title="Previous scene">⏮</button>
+      <button id="pvBack" class="sm" aria-label="Back 5 seconds">−5s</button>
       <button id="vPlay" class="go">▶ Preview</button>
+      <button id="pvFwd" class="sm" aria-label="Forward 5 seconds">+5s</button>
+      <button id="pvNext" class="sm" aria-label="Next scene" title="Next scene">⏭</button>
+      <label>Speed <select id="pvRate"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+      <span class="hint" id="pvWhere"></span>
+    </div>
+    <div class="row">
+      <label>Scene change <select id="vTrans"><option value="fade">Fade</option><option value="black">Dip to black</option><option value="slide">Slide</option><option value="zoom">Zoom out</option><option value="wipe">Red wipe</option><option value="flash">Flash</option><option value="mix">Mix (new one each scene)</option><option value="none">None (cut)</option></select></label>
       <button id="vStop">Stop</button>
       <button id="vExport">Export video</button>
     </div>
@@ -255,10 +271,10 @@ function toast(msg){ const el = $('toast'); el.textContent = msg; el.hidden = fa
 const KEY = 'mes.v1';
 function meta(){ return scenes.map(({id,title,s,e,shot,kind,text,say}) => ({id,title,s,e,shot,kind,text,say})); }
 let intro = '', outro = '';
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify({scenes:meta(), subRaw: subRaw.length < 1500000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value})); }catch(e){} }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify({scenes:meta(), subRaw: subRaw.length < 1500000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value, trans: $('vTrans').value})); }catch(e){} }
 function restore(d){ if(!d) return; if(d.subRaw){ subRaw = d.subRaw; cues = parseSubs(subRaw); renderCues(); }
   if(Array.isArray(d.scenes)) scenes = d.scenes.map(x => ({...x})); videoName = d.videoName || '';
-  intro = d.intro || ''; outro = d.outro || ''; if(d.style) $('vStyle').value = d.style; if(d.channel) $('vChannel').value = d.channel; if(d.movie) $('pMovie').value = d.movie; if(d.target){ $('vTarget').value = d.target; showTarget(); }
+  intro = d.intro || ''; outro = d.outro || ''; if(d.style) $('vStyle').value = d.style; if(d.channel) $('vChannel').value = d.channel; if(d.movie) $('pMovie').value = d.movie; if(d.trans) $('vTrans').value = d.trans; if(d.target){ $('vTarget').value = d.target; showTarget(); }
   if(videoName && scenes.length) $('vidHint').textContent = 'Open "' + videoName + '" again to make pictures and clips. Your scenes are kept.';
   renderScenes(); }
 
@@ -799,41 +815,150 @@ function drawSeg(g, t, S){ cx.textBaseline = 'alphabetic'; cx.textAlign = 'left'
   if(g.type === 'scene') STYLES[st](g, t, S); else drawCard(st, g, t, S); }
 let fontsOk;
 const fontsReady = () => fontsOk ||= Promise.all(['400 40px Anton', '400 40px Bangers', '800 40px Inter', '600 40px Inter'].map(f => document.fonts.load(f).catch(() => {})));
-async function drawStill(){ await fontsReady(); if(player) return; const S = segments(); const g = S.find(x => x.type === 'scene') || S[0]; drawSeg(g, Math.min(g.dur * .6, 2.5), S); }
+async function drawStill(){ await fontsReady(); const S = segments(); $('pvTotal').textContent = fmt(S.total); $('pvSeek').max = S.total;
+  if(player){ if(player.rec || player.playing) return; player.S = S; $('pvTotal').textContent = fmt(S.total); return pvSeekTo(Math.min(player.T, S.total)); }
+  const g = S.find(x => x.type === 'scene') || S[0]; drawSeg(g, Math.min(g.dur * .6, 2.5), S); }
 $('vStyle').onchange = () => { save(); drawStill(); };
 $('vChannel').onchange = () => { save(); drawStill(); };
 $('vSub').onchange = drawStill;
 
-let player = null;
-async function run(record){
-  if(player) return; if(!scenes.length) return toast('Add scenes first');
-  await fontsReady(); getMix(); await mixCtx.resume().catch(() => {}); const S = segments(); player = {stop: false};
-  let rec, parts = [], mime;
-  if(record){ mime = pickMime(); if(!mime){ player = null; return toast('This browser cannot record video'); }
-    const stream = cv.captureStream(30); if(S.some(g => g.voice)){ mixDest.stream.getAudioTracks().forEach(t => stream.addTrack(t)); }
-    rec = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: 6e6, audioBitsPerSecond: 160000}); rec.ondataavailable = e => e.data.size && parts.push(e.data); rec.start(500); }
-  const p = $('vProg'); p.hidden = false;
-  for(let i = 0; i < S.length && !player.stop; i++){
-    const g = S[i];
-    if(rec && rec.state === 'recording') rec.pause();
-    $('vInfo').textContent = (record ? 'Recording ' : 'Playing ') + (i + 1) + ' of ' + S.length + (record ? '. Keep this screen open.' : '');
-    await prepare(g);
-    if(rec && rec.state === 'paused') rec.resume();
-    const t0 = performance.now(); let snd = null;
-    if(g.voice){ snd = mixCtx.createBufferSource(); snd.buffer = g.voice.buf; snd.connect(mixDest); snd.connect(mixCtx.destination); snd.start(mixCtx.currentTime + (g.pre || 0)); }
-    await new Promise(res => { const tick = () => { if(player.stop) return res(); const t = (performance.now() - t0) / 1000;
-      drawSeg(g, Math.min(t, g.dur), S); p.firstElementChild.style.width = ((g.at + Math.min(t, g.dur)) / S.total * 100) + '%';
-      if(t >= g.dur) return res(); requestAnimationFrame(tick); }; tick(); });
-    vid.pause(); try{ snd?.stop(); }catch(e){} }
-  const stopped = player.stop; player = null; p.hidden = true;
-  if(rec){ const done = new Promise(r => rec.onstop = r); rec.stop(); await done; rec.stream.getVideoTracks().forEach(t => t.stop());
-    if(stopped){ $('vInfo').textContent = 'Stopped.'; return; }
-    const blob = new Blob(parts, {type: mime.split(';')[0]}); const ext = mime.includes('mp4') ? 'mp4' : 'webm';
-    lastVideo = {blob, name: (slug(movieName()) || 'movie') + '-explained-' + $('vStyle').value + '.' + ext};
-    $('vInfo').textContent = `Video ready: ${fmt(S.total)}, ${(blob.size / 1048576).toFixed(1)} MB.`;
-    saveFile(lastVideo.name, blob);
-  } else $('vInfo').textContent = stopped ? 'Stopped.' : 'Preview done. Total length ' + fmt(S.total) + '.'; }
+// ---------- preview player: play/pause, seek, ±5 s, scene jumps, speed, scene transitions ----------
+// One engine for Preview and Export. Export plays it from the start at normal speed and records the canvas.
+const TR_LEN = .6;                                   // seconds a transition takes, at the start of each part
+const TRANS = ['fade', 'black', 'slide', 'zoom', 'wipe', 'flash'];
+const snap = document.createElement('canvas'); snap.width = W; snap.height = H; const sx = snap.getContext('2d');
+const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H; const tx = tmp.getContext('2d');
+function transFor(i){ const v = $('vTrans').value; return v === 'mix' ? TRANS[(i - 1) % TRANS.length] : v; }
+const smooth = p => { p = Math.min(1, Math.max(0, p)); return p < .5 ? 2 * p * p : 1 - (2 - 2 * p) ** 2 / 2; };
+// cv already holds the new part; snap holds the last frame of the part before it
+function drawTrans(kind, p){
+  const e = smooth(p);
+  if(kind === 'fade'){ cx.globalAlpha = 1 - e; cx.drawImage(snap, 0, 0); cx.globalAlpha = 1; }
+  else if(kind === 'black' || kind === 'flash'){ const col = kind === 'black' ? '0,0,0' : '255,255,255';
+    if(p < .5) cx.drawImage(snap, 0, 0);
+    cx.fillStyle = `rgba(${col},${kind === 'black' ? 1 - Math.abs(2 * p - 1) : (1 - Math.abs(2 * p - 1)) ** .6})`; cx.fillRect(0, 0, W, H); }
+  else if(kind === 'slide'){ tx.drawImage(cv, 0, 0); cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H); cx.drawImage(snap, -e * W, 0); cx.drawImage(tmp, W * (1 - e), 0); }
+  else if(kind === 'zoom'){ const z = 1 + .35 * e; cx.globalAlpha = 1 - e; cx.drawImage(snap, (W - W * z) / 2, (H - H * z) / 2, W * z, H * z); cx.globalAlpha = 1; }
+  else if(kind === 'wipe'){ const x = -80 + e * (W + 160);
+    cx.save(); cx.beginPath(); cx.moveTo(x + 60, 0); cx.lineTo(W, 0); cx.lineTo(W, H); cx.lineTo(x - 60, H); cx.closePath(); cx.clip(); cx.drawImage(snap, 0, 0); cx.restore();
+    cx.fillStyle = RED; cx.beginPath(); cx.moveTo(x + 52, 0); cx.lineTo(x + 66, 0); cx.lineTo(x - 54, H); cx.lineTo(x - 68, H); cx.closePath(); cx.fill(); } }
+
+let player = null;   // {S, T, playing, rate, i, ready, gen, rec, last, raf}
+const pvAudio = new Audio(); let pvNode = null;
+function audioOut(){ getMix(); if(!pvNode){ pvNode = mixCtx.createMediaElementSource(pvAudio); pvNode.connect(mixDest); pvNode.connect(mixCtx.destination); } }
+const segAt = (S, T) => { let i = 0; while(i < S.length - 1 && S[i + 1].at <= T) i++; return i; };
+const clipStart = sc => Math.max(sc.s, sc.shot - 1);
+const hasMovie = () => vid.src && vid.videoWidth;
+async function prepareAt(g, t){
+  if(!g.sc) return;
+  if(hasMovie()) await seek(g.sc.kind === 'shot' ? g.sc.shot : clipStart(g.sc) + Math.max(0, t));
+  else { const im = srcFor(g); if(im.decode) await im.decode().catch(() => {}); } }
+function pvOpen(){
+  if(player) return player; if(!scenes.length){ toast('Add scenes first'); return null; }
+  audioOut(); const S = segments();
+  player = {S, T: 0, playing: false, rate: +$('pvRate').value || 1, i: -1, ready: false, gen: 0, rec: null, last: 0, raf: 0, aAt: 0};
+  $('pvSeek').max = S.total; $('pvTotal').textContent = fmt(S.total); return player; }
+// get part i ready to show at player.T; seq = we came straight from part i-1, so the canvas still shows its last frame
+async function pvLoad(i, seq){
+  const P = player, g = P.S[i], gen = ++P.gen; P.ready = false; vid.pause(); pvAudio.pause();
+  if(P.rec){ if(P.rec.state === 'recording') P.rec.pause(); $('vInfo').textContent = 'Recording ' + (i + 1) + ' of ' + P.S.length + '. Keep this screen open.'; }
+  if(seq) sx.drawImage(cv, 0, 0);
+  else if(i > 0 && P.T - g.at < TR_LEN && $('vTrans').value !== 'none'){ const pg = P.S[i - 1];
+    await prepareAt(pg, pg.dur); if(gen !== P.gen || player !== P) return; drawSeg(pg, pg.dur, P.S); sx.drawImage(cv, 0, 0); }
+  await prepareAt(g, P.T - g.at); if(gen !== P.gen || player !== P) return;
+  P.i = i; P.ready = true; P.last = performance.now();
+  if(P.rec && P.rec.state === 'paused') P.rec.resume();
+  pvMedia(true); }
+// keep the movie clip and the voice in step with the clock
+function pvMedia(force){
+  const P = player; if(!P || !P.ready) return; const g = P.S[P.i];
+  if(g.sc && g.sc.kind !== 'shot' && hasMovie()){ vid.playbackRate = P.rate; if(P.playing){ if(vid.paused) vid.play().catch(() => {}); } else vid.pause(); }
+  pvVoice(force); }
+function pvVoice(force){
+  const P = player, g = P.S[P.i], v = g.voice, t = P.T - g.at - (g.pre || 0);
+  if(!(P.playing && P.ready && v && t >= 0 && t < v.dur - .05)){ if(!pvAudio.paused) pvAudio.pause(); return; }
+  if(pvAudio._url !== v.url){ pvAudio.src = v.url; pvAudio._url = v.url; force = true; }
+  pvAudio.playbackRate = P.rate; pvAudio.preservesPitch = true;
+  const now = performance.now();
+  if(force || (now - P.aAt > 700 && (pvAudio.paused || Math.abs(pvAudio.currentTime - t) > .3))){ pvAudio.currentTime = t; P.aAt = now; pvAudio.play().catch(() => {}); } }
+function pvDraw(){
+  const P = player; if(!P || !P.ready) return; const g = P.S[P.i], t = Math.min(Math.max(0, P.T - g.at), g.dur);
+  drawSeg(g, t, P.S);
+  if(P.i > 0 && t < TR_LEN){ const k = transFor(P.i); if(k !== 'none') drawTrans(k, t / TR_LEN); } }
+function pvTick(now){
+  const P = player; if(!P) return; P.raf = 0;
+  if(P.playing && P.ready) P.T += (now - P.last) / 1000 * P.rate;
+  P.last = now;
+  if(P.T >= P.S.total){ P.T = P.S.total; pvDraw(); pvEnd(); return; }
+  const i = segAt(P.S, P.T);
+  if(P.ready && i !== P.i) pvLoad(i, i === P.i + 1);
+  if(P.ready){ pvDraw(); pvVoice(false); }
+  pvUI();
+  if(P.playing) P.raf = requestAnimationFrame(pvTick); }
+function pvEnd(){
+  const P = player; P.playing = false; vid.pause(); pvAudio.pause();
+  if(P.rec) P.done?.(); else $('vInfo').textContent = 'Preview done. Total length ' + fmt(P.S.total) + '. Drag the bar to watch any part again.';
+  pvUI(); }
+async function pvPlay(){
+  const P = pvOpen(); if(!P || P.rec) return; getMix(); mixCtx.resume().catch(() => {}); await fontsReady();
+  if(P.playing){ P.playing = false; vid.pause(); pvAudio.pause(); pvUI(); return; }
+  if(P.T >= P.S.total - .05){ P.T = 0; P.ready = false; }
+  P.playing = true; P.last = performance.now(); $('vInfo').textContent = '';
+  if(!P.ready || P.i < 0) await pvLoad(segAt(P.S, P.T), false); else pvMedia(true);
+  if(player === P && P.playing && !P.raf) P.raf = requestAnimationFrame(pvTick); pvUI(); }
+async function pvSeekTo(T){
+  const P = pvOpen(); if(!P || P.rec) return; await fontsReady();
+  P.T = Math.min(Math.max(0, T), P.S.total - .01); pvUI();
+  await pvLoad(segAt(P.S, P.T), false);
+  if(player === P && P.ready){ pvDraw(); pvUI(); } }
+function pvStep(dir){
+  const P = player || pvOpen(); if(!P) return; const i = segAt(P.S, P.T), g = P.S[i];
+  if(dir < 0) pvSeekTo(P.T - g.at > 1.5 || i === 0 ? g.at : P.S[i - 1].at);
+  else pvSeekTo(i < P.S.length - 1 ? P.S[i + 1].at : P.S.total - .05); }
+function pvStop(){
+  const P = player; if(!P) return; P.gen++; P.playing = false; cancelAnimationFrame(P.raf); P.raf = 0; vid.pause(); pvAudio.pause();
+  if(P.rec){ P.stopped = true; P.done?.(); return; }
+  player = null; $('vInfo').textContent = 'Stopped.'; pvUI(); drawStill(); }
+let dragging = false;
+function pvUI(){
+  const P = player, rec = !!(P && P.rec), T = P ? P.T : 0;
+  $('vPlay').textContent = P && P.playing ? '❚❚ Pause' : P && T > 0 && T < P.S.total - .05 ? '▶ Play' : '▶ Preview';
+  if(!dragging) $('pvSeek').value = T;
+  $('pvNow').textContent = fmt(T);
+  let where = ''; if(P){ const g = P.S[segAt(P.S, T)]; where = g.type === 'intro' ? 'Intro' : g.type === 'outro' ? 'Outro' : 'Scene ' + (g.i + 1) + ' of ' + scenes.length; }
+  $('pvWhere').textContent = where;
+  for(const id of ['vPlay', 'pvSeek', 'pvBack', 'pvFwd', 'pvPrev', 'pvNext', 'pvRate', 'vExport']) $(id).disabled = rec;
+  const p = $('vProg'); p.hidden = !rec; if(rec) p.firstElementChild.style.width = (T / P.S.total * 100) + '%'; }
+
+async function exportVideo(){
+  if(player && player.rec) return; if(!scenes.length) return toast('Add scenes first');
+  const mime = pickMime(); if(!mime) return toast('This browser cannot record video');
+  if(player) pvStop();
+  await fontsReady(); getMix(); audioOut(); await mixCtx.resume().catch(() => {});
+  const P = pvOpen(); if(!P) return; P.rate = 1;
+  const stream = cv.captureStream(30); if(P.S.some(g => g.voice)) mixDest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+  const parts = [], rec = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: 6e6, audioBitsPerSecond: 160000});
+  rec.ondataavailable = e => e.data.size && parts.push(e.data); rec.start(500); P.rec = rec;
+  const end = new Promise(r => P.done = r);
+  P.playing = true; pvUI(); await pvLoad(0, false); if(player === P && P.playing) P.raf = requestAnimationFrame(pvTick);
+  await end;
+  const stopped = P.stopped, done = new Promise(r => rec.onstop = r); rec.stop(); await done; stream.getVideoTracks().forEach(t => t.stop());
+  player = null; pvUI();
+  if(stopped){ $('vInfo').textContent = 'Stopped.'; drawStill(); return; }
+  const blob = new Blob(parts, {type: mime.split(';')[0]}); const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+  lastVideo = {blob, name: (slug(movieName()) || 'movie') + '-explained-' + $('vStyle').value + '.' + ext};
+  $('vInfo').textContent = `Video ready: ${fmt(P.S.total)}, ${(blob.size / 1048576).toFixed(1)} MB.`;
+  saveFile(lastVideo.name, blob); }
 let lastVideo = null;
+$('pvSeek').addEventListener('pointerdown', () => dragging = true);
+addEventListener('pointerup', () => dragging = false);
+$('pvSeek').oninput = () => pvSeekTo(+$('pvSeek').value);
+$('pvBack').onclick = () => pvSeekTo((player ? player.T : 0) - 5);
+$('pvFwd').onclick = () => pvSeekTo((player ? player.T : 0) + 5);
+$('pvPrev').onclick = () => pvStep(-1);
+$('pvNext').onclick = () => pvStep(1);
+$('pvRate').onchange = () => { if(player && !player.rec){ player.rate = +$('pvRate').value || 1; pvMedia(true); } };
+$('vTrans').onchange = () => { save(); if(player && !player.playing && player.ready) pvSeekTo(player.T); };
 
 // ---------- voices (same engines as ProDraw, copied into voice.js) ----------
 const voiceStore = {}; let voiceMod = null, mixCtx = null, mixDest = null;
@@ -856,7 +981,7 @@ function timeLeft(sec){ sec = Math.round(sec); if(sec < 60) return 'less than a 
 function voiceJobs(){ const jobs = []; if(intro.trim()) jobs.push(['intro', intro]);
   scenes.forEach(sc => { if((sc.say || '').trim()) jobs.push([sc.id, sc.say]); }); if(outro.trim()) jobs.push(['outro', outro]); return jobs; }
 $('vMakeVoices').onclick = async () => {
-  if(!voiceMod) return toast('Voices are still loading'); if(busy || player) return toast('Wait, still working');
+  if(!voiceMod) return toast('Voices are still loading'); if(busy || player?.rec) return toast('Wait, still working');
   const id = $('vVoice').value, jobs = voiceJobs().filter(([k, t]) => !(voiceStore[k] && voiceStore[k].text === t && voiceStore[k].voice === id));
   if(!voiceJobs().length) return toast('Paste the explain text first (Scene 1: …)');
   if(!jobs.length) return toast('Voices are ready');
@@ -884,10 +1009,10 @@ $('vMakeVoices').onclick = async () => {
     renderScenes(); drawStill();
   } catch(e){ console.error(e); info.textContent = 'Voice problem: ' + (e.message || e); }
   finally { clearInterval(tick); busy = false; $('vMakeVoices').disabled = false; p.hidden = true; } };
-loadVoices();
-$('vPlay').onclick = () => run(false);
-$('vStop').onclick = () => { if(player) player.stop = true; };
-$('vExport').onclick = () => { if(lastVideo && !player && $('vInfo').textContent.startsWith('Video ready')) return saveFile(lastVideo.name, lastVideo.blob); run(true); };
+loadVoices(); drawStill();
+$('vPlay').onclick = pvPlay;
+$('vStop').onclick = pvStop;
+$('vExport').onclick = () => { if(lastVideo && !player && $('vInfo').textContent.startsWith('Video ready')) return saveFile(lastVideo.name, lastVideo.blob); exportVideo(); };
 vid.addEventListener('loadeddata', drawStill);
 
 // ---------- subtitles inside the movie file (MKV / WebM / MP4) ----------
@@ -1079,7 +1204,7 @@ async function soundPart(file, a, len){
   return new Float32Array(data.buffer, data.byteOffset, Math.floor(data.byteLength / 4)).slice(); }
 
 $('sttGo').onclick = async () => {
-  if(!videoFile) return toast('Open the video first'); if(busy || player) return toast('Wait, still working');
+  if(!videoFile) return toast('Open the video first'); if(busy || player?.rec) return toast('Wait, still working');
   const from = parseT($('sttFrom').value) || 0, toRaw = parseT($('sttTo').value), to = Math.min(isNaN(toRaw) ? vid.duration : toRaw, vid.duration || 1e9);
   if(!(to > from)) return toast('Check the From and To times');
   busy = true; sttStop = false; $('sttGo').disabled = true; $('sttStopBtn').hidden = false; const info = $('sttInfo'), p = $('sttProg'); p.hidden = false;
