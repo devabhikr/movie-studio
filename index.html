@@ -119,7 +119,8 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     <h2>Pick scenes</h2>
     <p class="hint">Let the app cut the movie into scenes from the subtitles, ask any AI to pick the best moments, or add scenes yourself with the red button while you watch.</p>
     <div class="row">
-      <label>About <input id="autoLen" type="number" min="5" max="600" value="40" class="t" style="width:5em"> sec each</label>
+      <label>My video about <input id="vTarget" type="number" min="1" max="60" value="10" style="width:4.5em"> min</label>
+      <span class="hint" id="targetInfo"></span>
       <button id="autoBtn" class="go">Auto pick from subtitles</button>
     </div>
     <details style="margin-top:10px">
@@ -153,12 +154,14 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
 
   <section id="secPrompt">
     <h2>Explain prompt</h2>
-    <p class="hint">Copies every scene with its time and what is said, and asks the AI to write new explain lines, one per scene. You will paste the answer back in the next step (voice), coming soon.</p>
+    <p class="hint">Copies every scene with what is said, and asks the AI to write the narrator's lines, one per scene, to fit your video length. Paste the AI's answer back in the box below.</p>
     <div class="row">
       <label>Language <select id="pLang"><option>English</option><option>Hindi</option><option>Hinglish</option></select></label>
       <label>Style <select id="pTone"><option value="fun">Fun and simple</option><option value="drama">Dramatic storyteller</option><option value="kids">For kids</option></select></label>
     </div>
     <div class="row"><input id="pMovie" placeholder="Movie name (optional)" style="flex:1"><button id="pCopy" class="go">Copy explain prompt</button></div>
+    <div id="pParts" class="row"></div>
+    <p class="hint">The box below shows what was copied. You don't need to edit it: paste it into ChatGPT, Claude or Gemini.</p>
     <pre id="pPreview" hidden></pre>
     <p class="hint" style="margin-top:10px">Paste the AI's answer here. Each "Scene 1:", "Scene 2:" line goes to its scene, plus "Intro:" and "Outro:".</p>
     <textarea id="sayPaste" rows="4" placeholder="Intro: You won't believe this movie…&#10;Scene 1: Our hero wakes up in a strange town…"></textarea>
@@ -230,10 +233,10 @@ function toast(msg){ const el = $('toast'); el.textContent = msg; el.hidden = fa
 const KEY = 'mes.v1';
 function meta(){ return scenes.map(({id,title,s,e,shot,kind,text,say}) => ({id,title,s,e,shot,kind,text,say})); }
 let intro = '', outro = '';
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify({scenes:meta(), subRaw: subRaw.length < 1500000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value})); }catch(e){} }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify({scenes:meta(), subRaw: subRaw.length < 1500000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value})); }catch(e){} }
 function restore(d){ if(!d) return; if(d.subRaw){ subRaw = d.subRaw; cues = parseSubs(subRaw); renderCues(); }
   if(Array.isArray(d.scenes)) scenes = d.scenes.map(x => ({...x})); videoName = d.videoName || '';
-  intro = d.intro || ''; outro = d.outro || ''; if(d.style) $('vStyle').value = d.style; if(d.channel) $('vChannel').value = d.channel; if(d.movie) $('pMovie').value = d.movie;
+  intro = d.intro || ''; outro = d.outro || ''; if(d.style) $('vStyle').value = d.style; if(d.channel) $('vChannel').value = d.channel; if(d.movie) $('pMovie').value = d.movie; if(d.target){ $('vTarget').value = d.target; showTarget(); }
   if(videoName && scenes.length) $('vidHint').textContent = 'Open "' + videoName + '" again to make pictures and clips. Your scenes are kept.';
   renderScenes(); }
 
@@ -307,7 +310,7 @@ function newScene(s, e, shot, kind){ return {id: 'sc' + (nid++), title: '', s, e
 $('autoBtn').onclick = () => {
   if(!cues.length) return toast('Load the subtitles first');
   if(scenes.length && !confirmInline('autoBtn', 'Replace scenes?')) return;
-  const len = Math.max(5, +$('autoLen').value || 40); const out = [];
+  const len = 40; let out = [];
   let cur = null;
   for(let i = 0; i < cues.length; i++){ const c = cues[i];
     if(!cur){ cur = {s: c.s, e: c.e, n: 1}; continue; }
@@ -315,6 +318,11 @@ $('autoBtn').onclick = () => {
     if((gap >= 2 && dur >= len*0.6) || dur >= len*1.5 || gap >= 8){ out.push(cur); cur = {s: c.s, e: c.e, n: 1}; }
     else { cur.e = Math.max(cur.e, c.e); cur.n++; } }
   if(cur) out.push(cur);
+  // keep only as many scenes as the explain video needs: join the shortest neighbours until it fits
+  const want = targetScenes();
+  while(out.length > want){ let best = 0, bl = Infinity;
+    for(let i = 0; i < out.length - 1; i++){ const l = out[i+1].e - out[i].s; if(l < bl){ bl = l; best = i; } }
+    out.splice(best, 2, {s: out[best].s, e: out[best+1].e, n: out[best].n + out[best+1].n}); }
   scenes = out.map(o => { const sc = newScene(o.s, o.e, (o.s + o.e)/2, $('allKind').value); sc.title = sc.text.split(/(?<=[.!?।])\s/)[0].slice(0, 60); return sc; });
   renderScenes(); save(); toast(scenes.length + ' scenes made'); };
 
@@ -323,6 +331,11 @@ const armed = {};
 function confirmInline(id, label){ const b = $(id); if(armed[id]){ clearTimeout(armed[id].t); b.textContent = armed[id].old; delete armed[id]; return true; }
   armed[id] = {old: b.textContent, t: setTimeout(() => { b.textContent = armed[id].old; delete armed[id]; }, 3000)}; b.textContent = label + ' Tap again'; return false; }
 
+// about 20 s of voice per scene in the final video
+function targetScenes(){ return Math.max(3, Math.round((+$('vTarget').value || 10) * 60 / 20)); }
+function showTarget(){ $('targetInfo').textContent = `→ about ${targetScenes()} scenes`; $('aiCount').value = targetScenes(); }
+$('vTarget').oninput = () => { showTarget(); save(); };
+showTarget();
 $('clearAll').onclick = () => { if(!scenes.length || !confirmInline('clearAll', 'Clear all?')) return; scenes.forEach(dropMedia); scenes = []; lastCapture = 0; renderScenes(); save(); };
 
 $('aiCopy').onclick = () => {
@@ -545,12 +558,33 @@ async function saveFile(name, blob){
   setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
 
 // ---------- explain prompt ----------
-function explainPrompt(){
+const PART_MAX = 24000; // characters per prompt, so it fits in one AI chat message
+function clipText(t, max){ t = t || ''; if(t.length <= max) return t; const h = Math.floor(max / 2); return t.slice(0, h) + ' … ' + t.slice(-h); }
+function promptHead(movie, part, parts, first, last){
   const lang = $('pLang').value, tone = {fun:'fun, simple and exciting, like a friendly YouTuber', drama:'dramatic and gripping, like a storyteller building suspense', kids:'very simple and gentle, for children'}[$('pTone').value];
+  const words = Math.max(15, Math.round((+$('vTarget').value || 10) * 60 / Math.max(1, scenes.length) * 2.5));
+  return `You are writing the voiceover for a YouTube movie explanation video${movie ? ' about "' + movie + '"' : ''}.\n` +
+    (parts > 1 ? `This is PART ${part} of ${parts} (scenes ${first} to ${last}). ${part > 1 ? 'Continue the story from the earlier parts; do not repeat them. ' : ''}Answer only for these scenes.\n` : '') +
+    `Write in ${lang}. Tone: ${tone}.\nFor each scene, write what the narrator says while that scene is on screen: tell what happens and why it matters, in your own words. Do not copy the dialogue.\nWrite about ${words} words per scene.\n` +
+    (part === 1 ? `Start with one hook line labelled "Intro:". ` : '') + (part === parts ? `End with one line labelled "Outro:".` : '') +
+    `\nAnswer ONLY in this form, one line per scene:\nScene ${first}: ...\nScene ${first + 1}: ...\n\n`; }
+function explainParts(){
   const movie = $('pMovie').value.trim();
-  const body = scenes.map((sc, i) => `Scene ${i+1} (${fmt(sc.s)} to ${fmt(sc.e)}, about ${Math.max(3, Math.round(sc.e - sc.s))} s)${sc.title ? ': ' + sc.title : ''}\nWhat is said: ${sc.text || '(no dialogue)'}`).join('\n\n');
-  return `You are writing the voiceover for a YouTube movie explanation video${movie ? ' about "' + movie + '"' : ''}.\nWrite in ${lang}. Tone: ${tone}.\nFor each scene below, write the explain lines the narrator will speak while that scene is on screen. Tell what happens and why it matters, in your own words. Do not copy the dialogue.\nKeep each scene's text short enough to speak in about the scene's length (roughly 2.5 words per second).\nStart with one hook line before Scene 1, labelled "Intro:". End with one line labelled "Outro:".\nAnswer ONLY in this form, one block per scene:\nScene 1: ...\nScene 2: ...\n\n${body}`; }
-$('pCopy').onclick = () => { if(!scenes.length) return toast('Add scenes first'); const p = explainPrompt(); $('pPreview').textContent = p; $('pPreview').hidden = false; copy(p, 'Explain prompt copied'); };
+  const blocks = scenes.map((sc, i) => { const t = (sc.text || '').trim(); const title = sc.title && !t.startsWith(sc.title.slice(0, 20)) ? ': ' + sc.title : '';
+    return `Scene ${i+1} (${fmt(sc.s)} to ${fmt(sc.e)})${title}\nWhat is said: ${clipText(t, 1800) || '(no dialogue)'}`; });
+  const groups = []; let cur = [], size = 0;
+  blocks.forEach((b, i) => { if(cur.length && size + b.length > PART_MAX){ groups.push(cur); cur = []; size = 0; } cur.push(i); size += b.length + 2; });
+  if(cur.length) groups.push(cur);
+  return groups.map((g, k) => promptHead(movie, k + 1, groups.length, g[0] + 1, g[g.length - 1] + 1) + g.map(i => blocks[i]).join('\n\n')); }
+function explainPrompt(){ return explainParts().join('\n\n=====\n\n'); }
+function renderParts(){
+  const parts = explainParts(); const box = $('pParts');
+  box.innerHTML = parts.length > 1 ? `<p class="hint">Your movie is long, so the prompt is in ${parts.length} parts. Copy part 1, paste it in the AI, copy its answer into the box below and tap "Use this text". Then do part 2, and so on.</p>` + parts.map((p, i) => `<button class="sm" data-part="${i}">Copy part ${i+1} of ${parts.length}</button>`).join(' ') : '';
+  return parts; }
+$('pCopy').onclick = () => { if(!scenes.length) return toast('Add scenes first'); const parts = renderParts();
+  $('pPreview').textContent = parts[0]; $('pPreview').hidden = false; copy(parts[0], parts.length > 1 ? `Part 1 of ${parts.length} copied. Paste it in ChatGPT, Claude or Gemini.` : 'Prompt copied. Paste it in ChatGPT, Claude or Gemini.'); };
+$('pParts').onclick = e => { const b = e.target.closest('[data-part]'); if(!b) return; const parts = explainParts(); const i = +b.dataset.part;
+  $('pPreview').textContent = parts[i]; copy(parts[i], `Part ${i+1} of ${parts.length} copied`); b.classList.add('go'); };
 
 async function copy(text, msg){ try{ await navigator.clipboard.writeText(text); toast(msg); }
   catch(e){ $('pPreview').textContent = text; $('pPreview').hidden = false; $('pPreview').scrollIntoView({block:'center'}); toast('Copy blocked. Select the text in the box and copy it.'); } }
@@ -1049,7 +1083,7 @@ vid.addEventListener('loadedmetadata', () => { if(!$('sttTo').value) $('sttTo').
 // ---------- start ----------
 function start(d){ if(d && d.scenes) restore(d); else { try{ restore(JSON.parse(localStorage.getItem(KEY) || 'null')); }catch(e){ renderScenes(); } } if(!scenes.length) renderScenes(); }
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({scenes: meta(), subRaw: subRaw.length < 400000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value}));
+hot?.snapshot?.(() => ({scenes: meta(), subRaw: subRaw.length < 400000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value}));
 hot?.ready ? hot.ready(start) : start(hot?.data ?? null);
 }
 </script>
