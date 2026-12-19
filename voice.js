@@ -485,9 +485,14 @@ async function sayOne(rt, voice, info, text) {
   const out = await session.run(feeds);
   return trimQuiet(Float32Array.from(out[session.outputNames[0]].data), config.audio.sample_rate);
 }
-async function speak(id, text, onProgress, pcOpts) {
+async function speak(id, text, onProgress, pcOpts, onSay) {
   const pcInfo = voiceInfo(id);
-  if (pcInfo?.engine === "pc") return pcSpeak(text, pcInfo.lang, pcOpts?.ref, pcOpts?.expressive);
+  if (pcInfo?.engine === "pc") {
+    onSay?.(0, 1);
+    const blob = await pcSpeak(text, pcInfo.lang, pcOpts?.ref, pcOpts?.expressive);
+    onSay?.(1, 1);
+    return blob;
+  }
   await prepareVoice(id, onProgress);
   const rt = await loadRuntime();
   const voice = await loadVoice(rt, id);
@@ -495,9 +500,13 @@ async function speak(id, text, onProgress, pcOpts) {
   const rate = voice.config.audio.sample_rate;
   const parts = [];
   const said = info.engine === "supertonic" ? supertonicText(text) : dropTags(text);
-  for (const s of sentences(said)) {
+  const list = sentences(said);
+  onSay?.(0, list.length);
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i];
     const pcm = await sayOne(rt, voice, info, s.text);
     if (pcm.length) parts.push({ pcm, gap: s.gap });
+    onSay?.(i + 1, list.length);
   }
   return wavBlob(joinSentences(parts, rate), rate);
 }
