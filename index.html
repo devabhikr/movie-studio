@@ -32,7 +32,9 @@ label{display:inline-flex;gap:6px;align-items:center}
 .guide ol{margin:8px 0 0;padding-left:22px;display:grid;gap:6px}
 .hero p{margin:6px 0 0;color:#cfc4c6;max-width:60ch}
 main{max-width:1240px;margin:0 auto;padding:12px 16px 120px;display:grid;gap:16px}
-@media(min-width:950px){main{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}.left{position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto}}
+@media(min-width:950px) and (max-width:1279px){main{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}.left{position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto}.third{grid-column:2}}
+@media(min-width:1280px){main{max-width:none;grid-template-columns:minmax(0,4fr) minmax(0,4fr) minmax(0,5fr);align-items:start}.left,.right,.third{position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto}.guide{max-width:none}}
+.third{display:grid;gap:14px}
 .left,.right{display:grid;gap:14px}
 section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
 h2{margin:0 0 8px;font:400 24px/1.1 Anton,Impact,sans-serif;letter-spacing:.4px}
@@ -185,9 +187,12 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     <div class="row"><button id="sayUse" class="sm">Use this text</button><span class="hint" id="sayInfo"></span></div>
   </section>
 
+
+</div>
+<div class="third">
   <section id="secMake">
     <h2>Make the video</h2>
-    <p class="hint">Pick a style and press Preview. The explain text shows as captions. Voice comes in the next step.</p>
+    <p class="hint">Pick a style and press Preview. The explain text shows as captions, and the voice reads it.</p>
     <div class="row">
       <label>Style <select id="vStyle"><option value="cinema">Cinema</option><option value="split">Split card</option><option value="comic">Comic</option><option value="news">Breaking news</option></select></label>
       <input id="vChannel" placeholder="Channel name" style="flex:1;min-width:9em">
@@ -794,7 +799,7 @@ function drawSeg(g, t, S){ cx.textBaseline = 'alphabetic'; cx.textAlign = 'left'
   if(g.type === 'scene') STYLES[st](g, t, S); else drawCard(st, g, t, S); }
 let fontsOk;
 const fontsReady = () => fontsOk ||= Promise.all(['400 40px Anton', '400 40px Bangers', '800 40px Inter', '600 40px Inter'].map(f => document.fonts.load(f).catch(() => {})));
-async function drawStill(){ await fontsReady(); if(player) return; const S = segments(); const g = S[1] || S[0]; drawSeg(g, Math.min(g.dur * .6, 2.5), S); }
+async function drawStill(){ await fontsReady(); if(player) return; const S = segments(); const g = S.find(x => x.type === 'scene') || S[0]; drawSeg(g, Math.min(g.dur * .6, 2.5), S); }
 $('vStyle').onchange = () => { save(); drawStill(); };
 $('vChannel').onchange = () => { save(); drawStill(); };
 $('vSub').onchange = drawStill;
