@@ -789,8 +789,11 @@ async function loadVoices(){
   const grp = (lang, label) => `<optgroup label="${label}">` + list.filter(v => v.lang === lang).map(v => `<option value="${v.id}">${esc(v.name)}</option>`).join('') + '</optgroup>';
   $('vVoice').innerHTML = grp('en', 'English') + grp('hi', 'Hindi');
   let want = ''; try{ want = localStorage.getItem(VOICE_KEY) || ''; }catch(e){}
-  $('vVoice').value = list.some(v => v.id === want) ? want : ($('pLang').value === 'Hindi' ? 'kokoro-hf_alpha' : 'kokoro-af_heart'); }
-$('vVoice').onchange = () => { try{ localStorage.setItem(VOICE_KEY, $('vVoice').value); }catch(e){} drawStill(); };
+  $('vVoice').value = list.some(v => v.id === want) ? want : ($('pLang').value === 'Hindi' ? 'kokoro-hf_alpha' : 'kokoro-af_heart'); voiceState(); }
+async function voiceState(){ const id = $('vVoice').value; if(!voiceMod || !id) return; const info = voiceMod.VOICES.find(v => v.id === id);
+  let have = false; try{ have = await voiceMod.voiceDownloaded(id); }catch(e){}
+  if(busy) return; $('voiceInfo').textContent = have ? '✓ This voice is already on this device (also shared with ProDraw). No download needed.' : `This voice downloads once (about ${info?.mb || 160} MB), then works offline. Voices you already got in ProDraw on this browser are reused.`; }
+$('vVoice').onchange = () => { try{ localStorage.setItem(VOICE_KEY, $('vVoice').value); }catch(e){} drawStill(); voiceState(); };
 $('vUseVoice').onchange = drawStill;
 function voiceJobs(){ const jobs = []; if(intro.trim()) jobs.push(['intro', intro]);
   scenes.forEach(sc => { if((sc.say || '').trim()) jobs.push([sc.id, sc.say]); }); if(outro.trim()) jobs.push(['outro', outro]); return jobs; }
