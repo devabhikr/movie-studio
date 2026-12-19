@@ -493,7 +493,8 @@ $('scenes').addEventListener('click', async e => {
   if(a === 'del'){ dropMedia(sc); scenes.splice(i,1); renderScenes(); save(); }
   else if(a === 'up' && i > 0){ [scenes[i-1], scenes[i]] = [scenes[i], scenes[i-1]]; renderScenes(); save(); }
   else if(a === 'down' && i < scenes.length-1){ [scenes[i+1], scenes[i]] = [scenes[i], scenes[i+1]]; renderScenes(); save(); }
-  else if(a === 'play'){ if(!vid.src) return toast('Open the video first'); vid.currentTime = sc.s; vid.play().catch(()=>{}); vid.scrollIntoView({block:'center'}); }
+  else if(a === 'play'){ if(!vid.src) return toast('Open the video first'); if(player && !player.rec) pvStop(); else if(player) return toast('Wait, the video is being exported');
+    vid.muted = false; vid.currentTime = sc.s; vid.play().catch(()=>{}); vid.scrollIntoView({block:'center'}); }
   else if(a === 'here'){ if(!vid.src) return toast('Open the video first'); sc.shot = vid.currentTime; if(sc.shot < sc.s) sc.s = sc.shot; if(sc.shot > sc.e) sc.e = sc.shot; sc.text = textIn(sc.s, sc.e); renderScenes(); save(); toast('Picture time set to ' + fmt(sc.shot)); }
   else if(a === 'addcut'){ if(!vid.src) return toast('Open the video first'); const t = vid.currentTime; sc.cuts = [...(sc.cuts || []), t].sort((x, y) => x - y);
     if(t < sc.s) sc.s = t; if(t > sc.e) sc.e = t; sc.text = textIn(sc.s, sc.e); renderScenes(); save(); toast(`Shot ${sc.cuts.length} added at ${fmt(t)}`); }
@@ -969,7 +970,7 @@ async function pvLoad(i, seq){
 // keep the movie clip and the voice in step with the clock
 function pvMedia(force){
   const P = player; if(!P || !P.ready) return; const g = P.S[P.i];
-  if(g.sc && g.sc.kind !== 'shot' && hasMovie()){ vid.playbackRate = P.rate; if(P.playing){ if(vid.paused) vid.play().catch(() => {}); } else vid.pause(); }
+  if(g.sc && g.sc.kind !== 'shot' && hasMovie()){ vid.muted = true; vid.playbackRate = P.rate; if(P.playing){ if(vid.paused) vid.play().catch(() => {}); } else vid.pause(); }
   pvVoice(force); }
 function pvVoice(force){
   const P = player, g = P.S[P.i], v = g.voice, t = P.T - g.at - (g.pre || 0);
