@@ -96,7 +96,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     </details>
     <details class="more" style="margin-top:6px">
       <summary>Make subtitles from the sound</summary>
-      <p class="hint">For movies with no subtitles, or with text burned into the picture. A small speech model (about 45 MB, downloaded once) listens to the movie on your phone. It plays the movie fast and silently, so 10 minutes takes a few minutes. Start with one part to test.</p>
+      <p class="hint">For movies with no subtitles, or with text burned into the picture. A small speech model (about 45 MB, downloaded once) listens to the movie on your phone. It reads the sound straight from the file and writes the words part by part, showing the time left. Start with one part to test.</p>
       <div class="row">
         <label>Language <select id="sttLang"><option value="">Auto</option><option value="english">English</option><option value="hindi">Hindi</option><option value="urdu">Urdu</option><option value="tamil">Tamil</option><option value="telugu">Telugu</option><option value="bengali">Bengali</option><option value="korean">Korean</option><option value="japanese">Japanese</option><option value="spanish">Spanish</option></select></label>
         <label>Write <select id="sttTask"><option value="transcribe">as spoken</option><option value="translate">in English</option></select></label>
@@ -943,8 +943,9 @@ $('srtDl').onclick = () => saveFile((slug(movieName()) || 'movie') + '.srt', sub
 // ---------- subtitles from the sound (Whisper tiny, runs on the phone) ----------
 let sttWorker = null, sttStop = false, audioCtx = null, mediaSrc = null, outGain = null;
 const STT_BASE = new URL('stt/', location.href).href;
-function getWorker(){
-  if(sttWorker) return sttWorker;
+const sttWorkers = [];
+function getWorker(i = 0){
+  if(sttWorkers[i]) return sttWorkers[i];
   const code = `import {pipeline, env} from '${STT_BASE}transformers.min.js';
 env.allowRemoteModels = false; env.allowLocalModels = true; env.localModelPath = '${STT_BASE}models/'; env.useBrowserCache = false;
 env.backends.onnx.wasm.wasmPaths = '${STT_BASE}'; env.backends.onnx.wasm.numThreads = 1;
@@ -954,10 +955,10 @@ self.onmessage = async e => { const {id, audio, opts} = e.data;
     if(!audio){ self.postMessage({id, ready: true}); return; }
     const out = await asr(audio, Object.assign({chunk_length_s: 30, stride_length_s: 5, return_timestamps: true}, opts));
     self.postMessage({id, out}); } catch(err){ self.postMessage({id, error: String(err && err.message || err)}); } };`;
-  sttWorker = new Worker(URL.createObjectURL(new Blob([code], {type: 'text/javascript'})), {type: 'module'});
-  return sttWorker; }
+  sttWorkers[i] = new Worker(URL.createObjectURL(new Blob([code], {type: 'text/javascript'})), {type: 'module'});
+  return sttWorkers[i]; }
 let reqId = 0;
-function ask(audio, opts){ const w = getWorker(); const id = ++reqId;
+function ask(audio, opts, wi = 0){ const w = getWorker(wi); const id = ++reqId;
   return new Promise((res, rej) => { const on = e => { const d = e.data;
       if(d.progress){ const p = d.progress; if(p.status === 'progress' && p.file && /onnx/.test(p.file)) $('sttInfo').textContent = `Getting the speech model (once)… ${Math.round(p.progress || 0)}%`; return; }
       if(d.id !== id) return; w.removeEventListener('message', on); w.removeEventListener('error', er); d.error ? rej(new Error(d.error)) : res(d); };
@@ -991,6 +992,21 @@ function dedupe(t){ let w = t.split(/\s+/);
       if(out.length >= 2 * n){ const a = out.slice(-n).join(' ').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ''), b = out.slice(-2 * n, -n).join(' ').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ''); if(a && a === b) out.splice(-n, n); } }
     w = out; }
   return w.join(' '); }
+// read the sound straight from the file with ffmpeg (no playing), much faster than listening
+let ffP = null;
+function getFF(){
+  ffP ??= (async () => { const base = new URL('ff/', location.href).href; const {FFmpeg} = await import(base + 'index.js');
+    const ff = new FFmpeg(); await ff.load({coreURL: base + 'core/ffmpeg-core.js', wasmURL: base + 'core/ffmpeg-core.wasm'});
+    await ff.createDir('/in'); return {ff, mounted: null}; })();
+  ffP.catch(() => ffP = null); return ffP; }
+async function soundPart(file, a, len){
+  const box = await getFF(); const ff = box.ff;
+  if(box.mounted !== file){ if(box.mounted) await ff.unmount('/in').catch(() => {}); await ff.mount('WORKERFS', {files: [file]}, '/in'); box.mounted = file; }
+  const out = '/part.raw';
+  await ff.exec(['-nostdin', '-ss', String(a), '-t', String(len), '-i', '/in/' + file.name, '-vn', '-sn', '-ac', '1', '-ar', '16000', '-f', 'f32le', out]);
+  const data = await ff.readFile(out); await ff.deleteFile(out).catch(() => {});
+  return new Float32Array(data.buffer, data.byteOffset, Math.floor(data.byteLength / 4)).slice(); }
+
 $('sttGo').onclick = async () => {
   if(!videoFile) return toast('Open the video first'); if(busy || player) return toast('Wait, still working');
   const from = parseT($('sttFrom').value) || 0, toRaw = parseT($('sttTo').value), to = Math.min(isNaN(toRaw) ? vid.duration : toRaw, vid.duration || 1e9);
@@ -1003,16 +1019,26 @@ $('sttGo').onclick = async () => {
     info.textContent = 'Starting the speech engine…';
     const ok = await fetch(STT_BASE + 'models/Xenova/whisper-tiny/config.json', {method: 'HEAD'}).then(r => r.ok).catch(() => false);
     if(!ok){ info.textContent = 'The speech model is not in this copy of the app. Open the full version (GitHub link) to make subtitles from the sound.'; return; }
-    await ask(null);
-    const piece = 120;
-    for(let a = from; a < to && !sttStop; a += piece){ const b = Math.min(to, a + piece);
-      info.textContent = `Listening ${fmt(a)} to ${fmt(b)}…`; p.firstElementChild.style.width = ((a - from) / (to - from) * 100) + '%';
-      const audio = await listen(a, b); if(sttStop) break;
-      info.textContent = `Writing the words for ${fmt(a)} to ${fmt(b)}…`;
-      const {out} = await ask(audio, opts);
-      for(const c of out.chunks || []){ const txt = dedupe((c.text || '').trim()); if(!txt || /^[\[(].*[\])]$/.test(txt)) continue;
-        const s = a + (c.timestamp[0] || 0), e = a + (c.timestamp[1] ?? (c.timestamp[0] + 3)); got.push({s, e: Math.max(e, s + .5), text: txt}); }
-      useCues([...keep, ...got], 'so far'); }
+    let fast = true; try { info.textContent = 'Getting the sound reader ready…'; await getFF(); } catch(e){ console.warn(e); fast = false; }
+    // several speech engines side by side (one per 2 cores), so long movies finish sooner
+    const cores = navigator.hardwareConcurrency || 2, mem = navigator.deviceMemory || 8;
+    const N = fast ? Math.max(1, Math.min(4, Math.floor(cores / 2), mem <= 4 ? 2 : 4)) : 1;
+    info.textContent = N > 1 ? `Starting ${N} speech engines…` : 'Starting the speech engine…';
+    await Promise.all(Array.from({length: N}, (_, i) => ask(null, null, i)));
+    const piece = 120, parts = []; for(let a = from; a < to; a += piece) parts.push([a, Math.min(to, a + piece)]);
+    let next = 0, finished = 0, lock = Promise.resolve(); const t0 = performance.now();
+    const readPart = (a, b) => { const r = lock.then(async () => { if(fast){ try { return await soundPart(videoFile, a, b - a); } catch(e){ console.warn(e); fast = false; } } return listen(a, b); }); lock = r.catch(() => {}); return r; };
+    const show = () => { const done = finished / parts.length, el = (performance.now() - t0) / 1000;
+      p.firstElementChild.style.width = (done * 100) + '%';
+      info.textContent = `Writing the words… ${finished} of ${parts.length} parts done` + (done > 0 && done < 1 ? ` · about ${Math.ceil(el / done * (1 - done) / 60)} min left` : ''); };
+    show();
+    const runOne = async wi => { while(next < parts.length && !sttStop){ const [a, b] = parts[next++];
+        const audio = await readPart(a, b); if(sttStop) break;
+        const {out} = await ask(audio, opts, wi);
+        for(const c of out.chunks || []){ const txt = dedupe((c.text || '').trim()); if(!txt || /^[\[(].*[\])]$/.test(txt)) continue;
+          const s = a + (c.timestamp[0] || 0), e = a + (c.timestamp[1] ?? (c.timestamp[0] + 3)); got.push({s, e: Math.max(e, s + .5), text: txt}); }
+        finished++; useCues([...keep, ...got], 'so far'); show(); } };
+    await Promise.all(Array.from({length: N}, (_, i) => runOne(i)));
     p.firstElementChild.style.width = '100%';
     info.textContent = sttStop ? `Stopped. ${got.length} lines made.` : `Done: ${got.length} lines made from the sound. Check them, the small speech model can mishear names.`;
   } catch(e){ console.error(e); info.textContent = 'Speech engine problem: ' + (e.message || e); }

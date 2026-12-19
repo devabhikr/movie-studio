@@ -9,3 +9,5 @@ A one-page app for making movie explanation videos. It runs in the phone or comp
 5. Pick a frame style (Cinema, Split card, Comic, Breaking news), preview, and export the video.
 
 Speech model: Xenova/whisper-tiny (Apache-2.0), run with @xenova/transformers 2.17.2 (Apache-2.0), files in `stt/`.
+
+Sound reader: ffmpeg.wasm (@ffmpeg/ffmpeg 0.12.15, MIT; @ffmpeg/core 0.12.10, GPL-2.0-or-later), files in `ff/`.
