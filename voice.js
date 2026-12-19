@@ -216,6 +216,19 @@ function loadRuntime(onProgress) {
       await blobUrl(ORT + "ort.wasm.min.mjs", "text/javascript")
     );
     ort.env.wasm.numThreads = 1;
+    // run the voice engine in a background worker, so making voices does not freeze the page
+    // ("This page isn't responding"). The worker takes over the input data it is given,
+    // so each run gets its own copy (some inputs, like the voice style, are used again).
+    ort.env.wasm.proxy = true;
+    const run0 = ort.InferenceSession.prototype.run;
+    ort.InferenceSession.prototype.run = function(feeds, ...rest) {
+      const copy = {};
+      for (const k in feeds) {
+        const t = feeds[k];
+        copy[k] = new ort.Tensor(t.type, t.data.slice(), t.dims);
+      }
+      return run0.call(this, copy, ...rest);
+    };
     ort.env.wasm.wasmPaths = {
       mjs: await blobUrl(ORT + "ort-wasm-simd-threaded.mjs", "text/javascript"),
       wasm: await blobUrl(ORT + "ort-wasm-simd-threaded.wasm", "application/wasm", onProgress)
