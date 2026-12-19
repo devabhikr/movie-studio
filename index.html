@@ -97,6 +97,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     <h2>Video</h2>
     <p class="hint" id="vidHint">Open the movie from your phone. It stays on your phone and is not uploaded.</p>
     <input type="file" id="videoFile" accept="video/*">
+    <div class="row" id="newRow" style="margin-top:8px" hidden><button id="newMovie" class="sm">Start a new movie</button><span class="hint">Clears the video, subtitles, scenes and story text.</span></div>
     <video id="vid" controls playsinline muted hidden></video>
     <p class="hint" id="keysHint" hidden><kbd>C</kbd> add scene here · <kbd>K</kbd> play/pause · <kbd>J</kbd>/<kbd>L</kbd> 5 s back/forward · <kbd>,</kbd>/<kbd>.</kbd> one frame</p>
   </section>
@@ -105,7 +106,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     <h2>Subtitles <small>.srt or .vtt</small></h2>
     <input type="file" id="subFile" accept=".srt,.vtt,.txt,text/*">
     <textarea id="subPaste" rows="3" placeholder="…or paste the subtitle text here"></textarea>
-    <div class="row"><button id="subLoad" class="sm">Use pasted text</button><button id="srtDl" class="sm" hidden>Download .srt</button><span class="hint" id="subInfo"></span></div>
+    <div class="row"><button id="subLoad" class="sm">Use pasted text</button><button id="srtDl" class="sm" hidden>Download .srt</button><button id="subClear" class="sm" hidden>Clear subtitles</button><span class="hint" id="subInfo"></span></div>
     <details class="more" style="margin-top:10px">
       <summary>Subtitles inside the movie file</summary>
       <p class="hint">Many MKV and MP4 movies carry their own subtitles. This reads them from the video you opened above.</p>
@@ -277,7 +278,21 @@ function renderCues(){
   $('subInfo').textContent = cues.length ? cues.length + ' lines, ' + fmt(cues[0].s) + ' to ' + fmt(cues[cues.length-1].e) : '';
   const max = 3000; // keep the list light on phones
   $('cues').innerHTML = cues.slice(0, max).map((c,i) => `<div class="cue" data-i="${i}"><button data-t="${c.s}">${fmt(c.s)}</button><span>${esc(c.text)}</span></div>`).join('')
-    + (cues.length > max ? `<p class="hint">Showing the first ${max} lines.</p>` : ''); }
+    + (cues.length > max ? `<p class="hint">Showing the first ${max} lines.</p>` : ''); showClear(); }
+function showClear(){ $('subClear').hidden = !cues.length; $('newRow').hidden = !(videoName || cues.length || scenes.length || intro || outro); }
+function clearSubs(){ subRaw = ''; cues = []; lastNow = -1; $('subFile').value = ''; $('subPaste').value = ''; $('innerInfo').textContent = ''; $('sttInfo').textContent = ''; renderCues(); }
+$('subClear').onclick = () => { if(busy) return toast('Wait, still working');
+  if(!confirmInline('subClear', 'Clear subtitles?')) return; clearSubs(); save(); toast('Subtitles cleared'); };
+$('newMovie').onclick = () => { if(busy) return toast('Wait, still working');
+  if(!confirmInline('newMovie', 'Clear everything?')) return;
+  clearSubs();
+  if(vid.src){ vid.pause(); URL.revokeObjectURL(vid.src); vid.removeAttribute('src'); vid.load(); }
+  videoFile = null; videoName = ''; $('videoFile').value = ''; vid.hidden = true; $('bar').hidden = true; $('keysHint').hidden = true;
+  $('vidHint').textContent = 'Open the movie from your phone. It stays on your phone and is not uploaded.'; $('sttTo').value = '';
+  scenes.forEach(dropMedia); scenes = []; lastCapture = 0; intro = ''; outro = '';
+  for(const k of Object.keys(voiceStore)){ if(voiceStore[k].url) URL.revokeObjectURL(voiceStore[k].url); delete voiceStore[k]; }
+  $('pMovie').value = ''; $('sayPaste').value = ''; $('sayInfo').textContent = ''; $('aiAnswer').value = ''; $('allInfo').textContent = '';
+  renderScenes(); save(); toast('Ready for a new movie'); };
 function textIn(s, e){ return cues.filter(c => c.e > s && c.s < e).map(c => c.text).join(' '); }
 
 $('subFile').onchange = async e => { const f = e.target.files[0]; if(!f) return; loadSubs(await f.text()); };
@@ -288,7 +303,7 @@ $('cues').onclick = e => { const b = e.target.closest('button[data-t]'); if(b &&
 $('videoFile').onchange = e => { const f = e.target.files[0]; if(!f) return;
   if(vid.src) URL.revokeObjectURL(vid.src);
   videoFile = f; vid.src = URL.createObjectURL(f); vid.hidden = false; $('bar').hidden = false; $('keysHint').hidden = false;
-  videoName = f.name; $('vidHint').textContent = f.name; save(); };
+  videoName = f.name; $('vidHint').textContent = f.name; showClear(); save(); };
 vid.addEventListener('loadedmetadata', () => toast('Video ready: ' + fmt(vid.duration)));
 vid.addEventListener('error', () => toast('This browser cannot play this video file. Try an MP4.'));
 let lastNow = -1;
@@ -384,7 +399,7 @@ function mediaHTML(sc){
   return `<div class="media">${sc.media.kind === 'clip' ? `<video src="${sc.media.url}" controls muted loop playsinline></video>` : `<img src="${sc.media.url}" alt="">`}${tag}</div>`; }
 function kindName(k){ return k === 'gif' ? 'GIF' : k === 'clip' ? 'clip' : 'screenshot'; }
 
-function renderScenes(){
+function renderScenes(){ showClear();
   $('sceneCount').textContent = scenes.length ? scenes.length + ' scenes' : '';
   if(!scenes.length){ $('scenes').innerHTML = `<div class="empty-media">No scenes yet. Tap "Auto pick", ask AI, or play the video and tap "+ Scene here".</div>`; return; }
   $('scenes').innerHTML = scenes.map((sc, i) => `
