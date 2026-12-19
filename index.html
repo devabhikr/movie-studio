@@ -26,6 +26,10 @@ label{display:inline-flex;gap:6px;align-items:center}
 .hero{background:#121011;color:#f3eeee;padding:18px 16px 16px;border-bottom:4px solid var(--red)}
 .hero h1{font:400 clamp(32px,7vw,48px)/1.05 Anton,Impact,sans-serif;margin:0;letter-spacing:.5px}
 .hero h1 b{color:var(--red);font-weight:400}
+.guide{max-width:1240px;margin:12px auto 0;padding:0 16px;background:none;border:0}
+.guide details{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--red);border-radius:14px;padding:12px 14px}
+.guide summary{font-size:17px;color:var(--ink);cursor:pointer}
+.guide ol{margin:8px 0 0;padding-left:22px;display:grid;gap:6px}
 .hero p{margin:6px 0 0;color:#cfc4c6;max-width:60ch}
 main{max-width:1240px;margin:0 auto;padding:12px 16px 120px;display:grid;gap:16px}
 @media(min-width:950px){main{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}.left{position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto}}
@@ -72,6 +76,19 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
   <p>Open a movie and its subtitles. Pick the key scenes, make a screenshot, GIF or short clip for each one, and copy a ready prompt for any AI.</p>
 </header>
 
+<section class="guide" id="guide">
+  <details id="guideBox" open>
+    <summary><b>How it works</b> (6 steps)</summary>
+    <ol>
+      <li><b>Open the movie</b> in the Video box.</li>
+      <li><b>Get subtitles:</b> tap <i>Find subtitles in the video</i>. If there are none, open an .srt file, or use <i>Make subtitles from the sound</i>.</li>
+      <li><b>Pick scenes:</b> choose your video length (10, 15 or 20 min) and tap <i>Auto pick from subtitles</i>. Then tap <i>Make for all scenes</i> to get a picture or clip for each scene.</li>
+      <li><b>Get the story text:</b> under Explain prompt, choose the language and tap <i>Copy explain prompt</i>. Paste it into ChatGPT, Claude or Gemini. Copy the AI's answer, paste it into the box below, and tap <i>Use this text</i>. For a long movie, do this for part 1, part 2 and so on.</li>
+      <li><b>Voice:</b> under Make the video, pick a voice and tap <i>Make voices</i>.</li>
+      <li><b>Make the video:</b> pick a style, tap <i>Preview</i>, then <i>Export video</i>. Done!</li>
+    </ol>
+  </details>
+</section>
 <main>
 <div class="left">
   <section id="secVideo">
@@ -119,7 +136,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     <h2>Pick scenes</h2>
     <p class="hint">Let the app cut the movie into scenes from the subtitles, ask any AI to pick the best moments, or add scenes yourself with the red button while you watch.</p>
     <div class="row">
-      <label>My video about <input id="vTarget" type="number" min="1" max="60" value="10" style="width:4.5em"> min</label>
+      <label>My video about <select id="vTarget"><option value="5">5</option><option value="10">10</option><option value="15" selected>15</option><option value="20">20</option></select> min</label>
       <span class="hint" id="targetInfo"></span>
       <button id="autoBtn" class="go">Auto pick from subtitles</button>
     </div>
@@ -334,7 +351,7 @@ function confirmInline(id, label){ const b = $(id); if(armed[id]){ clearTimeout(
 // about 20 s of voice per scene in the final video
 function targetScenes(){ return Math.max(3, Math.round((+$('vTarget').value || 10) * 60 / 20)); }
 function showTarget(){ $('targetInfo').textContent = `→ about ${targetScenes()} scenes`; $('aiCount').value = targetScenes(); }
-$('vTarget').oninput = () => { showTarget(); save(); };
+$('vTarget').onchange = () => { showTarget(); save(); };
 showTarget();
 $('clearAll').onclick = () => { if(!scenes.length || !confirmInline('clearAll', 'Clear all?')) return; scenes.forEach(dropMedia); scenes = []; lastCapture = 0; renderScenes(); save(); };
 
