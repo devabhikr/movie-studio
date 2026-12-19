@@ -85,7 +85,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
       <li><b>Open the movie</b> in the Video box.</li>
       <li><b>Get subtitles:</b> tap <i>Find subtitles in the video</i>. If there are none, open an .srt file, or use <i>Make subtitles from the sound</i>.</li>
       <li><b>Pick scenes:</b> choose your video length (10, 15 or 20 min) and tap <i>Auto pick from subtitles</i>. Then tap <i>Make for all scenes</i> to get a picture or clip for each scene.</li>
-      <li><b>Get the story text:</b> under Explain prompt, choose the language and tap <i>Copy explain prompt</i>. Paste it into ChatGPT, Claude or Gemini. Copy the AI's answer, paste it into the box below, and tap <i>Use this text</i>. For a long movie, do this for part 1, part 2 and so on.</li>
+      <li><b>Get the story text:</b> under Explain prompt, choose the language for the voiceover (Hindi, Hinglish, Tamil, Bengali and more) and tap <i>Copy explain prompt</i>. Paste it into ChatGPT, Claude or Gemini. Copy the AI's answer, paste it into the box below, and tap <i>Use this text</i>. For a long movie, do this for part 1, part 2 and so on.</li>
       <li><b>Voice:</b> under Make the video, pick a voice and tap <i>Make voices</i>.</li>
       <li><b>Make the video:</b> pick a style, tap <i>Preview</i>, then <i>Export video</i>. Done!</li>
     </ol>
@@ -175,7 +175,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     <h2>Explain prompt</h2>
     <p class="hint">Copies every scene with what is said, and asks the AI to write the narrator's lines, one per scene, to fit your video length. Paste the AI's answer back in the box below.</p>
     <div class="row">
-      <label>Language <select id="pLang"><option>English</option><option>Hindi</option><option>Hinglish</option></select></label>
+      <label>Language <select id="pLang"><option value="Hindi">Hindi (हिंदी)</option><option value="Hinglish">Hinglish (Roman)</option><option value="English">English</option><option value="Urdu">Urdu (اردو)</option><option value="Bengali">Bengali (বাংলা)</option><option value="Marathi">Marathi (मराठी)</option><option value="Gujarati">Gujarati (ગુજરાતી)</option><option value="Punjabi">Punjabi (ਪੰਜਾਬੀ)</option><option value="Tamil">Tamil (தமிழ்)</option><option value="Telugu">Telugu (తెలుగు)</option><option value="Kannada">Kannada (ಕನ್ನಡ)</option><option value="Malayalam">Malayalam (മലയാളം)</option><option value="Odia">Odia (ଓଡ଼ିଆ)</option><option value="Bhojpuri">Bhojpuri (भोजपुरी)</option><option value="Nepali">Nepali (नेपाली)</option><option value="Spanish">Spanish (Español)</option><option value="Portuguese">Portuguese (Português)</option><option value="French">French (Français)</option><option value="Arabic">Arabic (العربية)</option><option value="Indonesian">Indonesian (Bahasa)</option><option value="Korean">Korean (한국어)</option><option value="Japanese">Japanese (日本語)</option></select></label>
       <label>Style <select id="pTone"><option value="fun">Fun and simple</option><option value="drama">Dramatic storyteller</option><option value="kids">For kids</option></select></label>
     </div>
     <div class="row"><input id="pMovie" placeholder="Movie name (optional)" style="flex:1"><button id="pCopy" class="go">Copy explain prompt</button></div>
@@ -183,7 +183,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     <p class="hint">The box below shows what was copied. You don't need to edit it: paste it into ChatGPT, Claude or Gemini.</p>
     <pre id="pPreview" hidden></pre>
     <p class="hint" style="margin-top:10px">Paste the AI's answer here. Each "Scene 1:", "Scene 2:" line goes to its scene, plus "Intro:" and "Outro:".</p>
-    <textarea id="sayPaste" rows="4" placeholder="Intro: You won't believe this movie…&#10;Scene 1: Our hero wakes up in a strange town…"></textarea>
+    <textarea id="sayPaste" rows="4" placeholder="Intro: आपने ऐसी फिल्म पहले कभी नहीं देखी होगी…&#10;Scene 1: हमारी कहानी शुरू होती है एक छोटे से शहर से…"></textarea>
     <div class="row"><button id="sayUse" class="sm">Use this text</button><span class="hint" id="sayInfo"></span></div>
   </section>
 
@@ -255,10 +255,10 @@ function toast(msg){ const el = $('toast'); el.textContent = msg; el.hidden = fa
 const KEY = 'mes.v1';
 function meta(){ return scenes.map(({id,title,s,e,shot,kind,text,say}) => ({id,title,s,e,shot,kind,text,say})); }
 let intro = '', outro = '';
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify({scenes:meta(), subRaw: subRaw.length < 1500000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value})); }catch(e){} }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify({scenes:meta(), subRaw: subRaw.length < 1500000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value, lang: $('pLang').value})); }catch(e){} }
 function restore(d){ if(!d) return; if(d.subRaw){ subRaw = d.subRaw; cues = parseSubs(subRaw); renderCues(); }
   if(Array.isArray(d.scenes)) scenes = d.scenes.map(x => ({...x})); videoName = d.videoName || '';
-  intro = d.intro || ''; outro = d.outro || ''; if(d.style) $('vStyle').value = d.style; if(d.channel) $('vChannel').value = d.channel; if(d.movie) $('pMovie').value = d.movie; if(d.target){ $('vTarget').value = d.target; showTarget(); }
+  intro = d.intro || ''; outro = d.outro || ''; if(d.style) $('vStyle').value = d.style; if(d.channel) $('vChannel').value = d.channel; if(d.movie) $('pMovie').value = d.movie; if(d.lang) $('pLang').value = d.lang; if(d.target){ $('vTarget').value = d.target; showTarget(); }
   if(videoName && scenes.length) $('vidHint').textContent = 'Open "' + videoName + '" again to make pictures and clips. Your scenes are kept.';
   renderScenes(); }
 
@@ -580,6 +580,22 @@ async function saveFile(name, blob){
   setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
 
 // ---------- explain prompt ----------
+// script each language should be written in, so the AI does not fall back to English letters
+const LANG_SCRIPT = {Hindi:'Devanagari', Urdu:'Urdu (Nastaliq) script', Bengali:'Bengali script', Marathi:'Devanagari', Gujarati:'Gujarati script', Punjabi:'Gurmukhi script',
+  Tamil:'Tamil script', Telugu:'Telugu script', Kannada:'Kannada script', Malayalam:'Malayalam script', Odia:'Odia script', Bhojpuri:'Devanagari', Nepali:'Devanagari',
+  Arabic:'Arabic script', Korean:'Hangul', Japanese:'Japanese (kana and kanji)'};
+function langRule(lang){
+  if(lang === 'English') return 'Write every narrator line in simple English.';
+  if(lang === 'Hinglish') return 'Write every narrator line in Hinglish: Hindi written in Roman (English) letters, mixed with common English words, the way people chat (for example: "Hamari kahani shuru hoti hai Meerut se..."). Do NOT write in pure English and do NOT use Devanagari.';
+  const sc = LANG_SCRIPT[lang];
+  return `Write every narrator line in ${lang}${sc ? ', in ' + sc : ''}. Use simple, everyday spoken ${lang}, the way a ${lang} YouTuber talks.` +
+    (lang === 'Hindi' ? ' For example: "हमारी कहानी शुरू होती है मेरठ से..."' : '') +
+    ` Do NOT write the narration in English, even if the dialogue below is in English or another language.${sc ? ' Write names of people and places in ' + sc + ' too.' : ''}`; }
+function langEnd(lang){
+  if(lang === 'English') return '';
+  const sc = lang === 'Hinglish' ? 'Hindi in Roman letters' : LANG_SCRIPT[lang];
+  return `Remember: the narration must be in ${lang}${sc ? ' (' + sc + ')' : ''}, not English. Keep only the labels "Intro:", "Scene N:" and "Outro:" in English.`; }
+$('pLang').onchange = () => { save(); if(!$('pPreview').hidden && scenes.length){ const parts = renderParts(); $('pPreview').textContent = parts[0]; } };
 const PART_MAX = 24000; // characters per prompt, so it fits in one AI chat message
 function clipText(t, max){ t = t || ''; if(t.length <= max) return t; const h = Math.floor(max / 2); return t.slice(0, h) + ' … ' + t.slice(-h); }
 function promptHead(movie, part, parts, first, last){
@@ -587,9 +603,9 @@ function promptHead(movie, part, parts, first, last){
   const words = Math.max(15, Math.round((+$('vTarget').value || 10) * 60 / Math.max(1, scenes.length) * 2.5));
   return `You are writing the voiceover for a YouTube movie explanation video${movie ? ' about "' + movie + '"' : ''}.\n` +
     (parts > 1 ? `This is PART ${part} of ${parts} (scenes ${first} to ${last}). ${part > 1 ? 'Continue the story from the earlier parts; do not repeat them. ' : ''}Answer only for these scenes.\n` : '') +
-    `Write in ${lang}. Tone: ${tone}.\nFor each scene, write what the narrator says while that scene is on screen: tell what happens and why it matters, in your own words. Do not copy the dialogue.\nWrite about ${words} words per scene.\n` +
+    `${langRule(lang)}\nTone: ${tone}.\nFor each scene, write what the narrator says while that scene is on screen: tell what happens and why it matters, in your own words. Do not copy the dialogue.\nWrite about ${words} words per scene.\n` +
     (part === 1 ? `Start with one hook line labelled "Intro:". ` : '') + (part === parts ? `End with one line labelled "Outro:".` : '') +
-    `\nAnswer ONLY in this form, one line per scene:\nScene ${first}: ...\nScene ${first + 1}: ...\n\n`; }
+    `\nAnswer ONLY in this form, one line per scene (keep these labels in English):\nScene ${first}: ...\nScene ${first + 1}: ...\n\n`; }
 function explainParts(){
   const movie = $('pMovie').value.trim();
   const blocks = scenes.map((sc, i) => { const t = (sc.text || '').trim(); const title = sc.title && !t.startsWith(sc.title.slice(0, 20)) ? ': ' + sc.title : '';
@@ -597,7 +613,7 @@ function explainParts(){
   const groups = []; let cur = [], size = 0;
   blocks.forEach((b, i) => { if(cur.length && size + b.length > PART_MAX){ groups.push(cur); cur = []; size = 0; } cur.push(i); size += b.length + 2; });
   if(cur.length) groups.push(cur);
-  return groups.map((g, k) => promptHead(movie, k + 1, groups.length, g[0] + 1, g[g.length - 1] + 1) + g.map(i => blocks[i]).join('\n\n')); }
+  return groups.map((g, k) => promptHead(movie, k + 1, groups.length, g[0] + 1, g[g.length - 1] + 1) + g.map(i => blocks[i]).join('\n\n') + (langEnd($('pLang').value) ? '\n\n' + langEnd($('pLang').value) : '')); }
 function explainPrompt(){ return explainParts().join('\n\n=====\n\n'); }
 function renderParts(){
   const parts = explainParts(); const box = $('pParts');
@@ -613,11 +629,11 @@ async function copy(text, msg){ try{ await navigator.clipboard.writeText(text); 
 
 // ---------- explain text paste-back ----------
 $('sayUse').onclick = () => {
-  const re = /^[\s*#_]*(intro|outro|scene\s*(\d+))[\s*_]*[:\-–.]\s*/i;
+  const re = /^[\s*#_]*(intro|outro|परिचय|अंत|scene\s*(\d+)|दृश्य\s*(\d+))[\s*_]*[:\-–.।]\s*/i;
   let key = null, got = {}, n = 0;
   for(const line of $('sayPaste').value.split('\n')){
     const m = line.match(re);
-    if(m){ key = m[2] ? +m[2] : m[1].toLowerCase(); got[key] = line.slice(m[0].length).trim(); n++; }
+    if(m){ const num = m[2] || m[3]; key = num ? +num : ({'परिचय':'intro','अंत':'outro'}[m[1]] || m[1].toLowerCase()); got[key] = line.slice(m[0].length).trim(); n++; }
     else if(key !== null && line.trim()) got[key] += ' ' + line.trim(); }
   if(!n) return toast('No "Scene 1:" lines found');
   if(got.intro != null) intro = got.intro; if(got.outro != null) outro = got.outro;
@@ -1105,7 +1121,7 @@ vid.addEventListener('loadedmetadata', () => { if(!$('sttTo').value) $('sttTo').
 // ---------- start ----------
 function start(d){ if(d && d.scenes) restore(d); else { try{ restore(JSON.parse(localStorage.getItem(KEY) || 'null')); }catch(e){ renderScenes(); } } if(!scenes.length) renderScenes(); }
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({scenes: meta(), subRaw: subRaw.length < 400000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value}));
+hot?.snapshot?.(() => ({scenes: meta(), subRaw: subRaw.length < 400000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value, lang: $('pLang').value}));
 hot?.ready ? hot.ready(start) : start(hot?.data ?? null);
 }
 </script>
