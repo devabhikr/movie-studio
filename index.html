@@ -216,6 +216,25 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     </div>
     <p class="hint" id="voiceInfo">Same voices as ProDraw. Kokoro is the most natural. "New" voices can laugh or sigh: write [laughs] or [sighs] in the text. The first time, the voice downloads once (160 to 390 MB), then it works offline.</p>
     <p class="hint">Tap <b>Test voice</b> to hear the first lines of your story (about 10 seconds) with this voice, so you can compare voices quickly. All "New" voices share one download, and all Kokoro voices share another, so trying more voices of the same kind costs no extra download.</p>
+    <div class="row">
+      <label>Music <select id="bgmPick" style="max-width:15em"><option value="">No music</option><optgroup label="Free, made by the app" id="bgmMoods"></optgroup><optgroup label="Your own"><option value="file">My music file…</option></optgroup></select></label>
+      <input type="file" id="bgmFile" accept="audio/*" hidden>
+      <button id="bgmChange" class="sm" hidden>Change file</button>
+      <button id="bgmHear" class="sm" title="Hear the music">🎵 Hear</button>
+      <label>Volume <input type="range" id="bgmVol" min="0" max="100" value="25" style="width:7em" aria-label="Music volume"></label>
+      <label><input type="checkbox" id="bgmDuck" checked> softer while the voice talks</label>
+    </div>
+    <p class="hint" id="bgmInfo">The music plays under the voice in Preview and in the exported video, loops for the whole video and fades out at the end.</p>
+    <details class="hint"><summary>Where to get more free music for YouTube</summary>
+      <p>The moods above are made by this app note by note, so they are free to use and nobody can claim them. For more choice, download a track from one of these and pick it with "My music file…":</p>
+      <ul>
+        <li><a href="https://studio.youtube.com/channel/UC/music" target="_blank" rel="noopener">YouTube Audio Library</a>: the safest for YouTube. Open YouTube Studio, then Audio Library. Some tracks ask for a credit line in the description.</li>
+        <li><a href="https://pixabay.com/music/" target="_blank" rel="noopener">Pixabay Music</a>: free, no credit needed.</li>
+        <li><a href="https://incompetech.com/music/royalty-free/music.html" target="_blank" rel="noopener">Kevin MacLeod (incompetech)</a>: free if you credit him in the description (CC BY 4.0).</li>
+        <li><a href="https://freemusicarchive.org/" target="_blank" rel="noopener">Free Music Archive</a>: check each track's licence. CC BY is fine with a credit; avoid "NC" if your channel earns money.</li>
+      </ul>
+      <p>Don't use film soundtracks or songs from the movie itself: YouTube will claim or block the video.</p>
+    </details>
     <canvas id="cv" width="1280" height="720" style="width:100%;border-radius:10px;background:#000;margin-top:10px;display:block"></canvas>
     <div class="row pvtime" style="margin-top:8px">
       <span id="pvNow">0:00</span>
@@ -938,7 +957,7 @@ function pvOpen(){
   $('pvSeek').max = S.total; $('pvTotal').textContent = fmt(S.total); return player; }
 // get part i ready to show at player.T; seq = we came straight from part i-1, so the canvas still shows its last frame
 async function pvLoad(i, seq){
-  const P = player, g = P.S[i], gen = ++P.gen; P.ready = false; vid.pause(); pvAudio.pause();
+  const P = player, g = P.S[i], gen = ++P.gen; P.ready = false; vid.pause(); pvAudio.pause(); bgmSync();
   if(P.rec){ if(P.rec.state === 'recording') P.rec.pause(); $('vInfo').textContent = 'Recording ' + (i + 1) + ' of ' + P.S.length + '. Keep this screen open.'; }
   if(seq) sx.drawImage(cv, 0, 0);
   else if(i > 0 && P.T - g.at < TR_LEN && $('vTrans').value !== 'none'){ const pg = P.S[i - 1];
@@ -951,7 +970,7 @@ async function pvLoad(i, seq){
 function pvMedia(force){
   const P = player; if(!P || !P.ready) return; const g = P.S[P.i];
   if(g.sc && g.sc.kind !== 'shot' && hasMovie()){ vid.playbackRate = P.rate; if(P.playing){ if(vid.paused) vid.play().catch(() => {}); } else vid.pause(); }
-  pvVoice(force); }
+  pvVoice(force); bgmSync(force); }
 function pvVoice(force){
   const P = player, g = P.S[P.i], v = g.voice, t = P.T - g.at - (g.pre || 0);
   if(!(P.playing && P.ready && v && t >= 0 && t < v.dur - .05)){ if(!pvAudio.paused) pvAudio.pause(); return; }
@@ -970,16 +989,17 @@ function pvTick(now){
   if(P.T >= P.S.total){ P.T = P.S.total; pvDraw(); pvEnd(); return; }
   const i = segAt(P.S, P.T);
   if(P.ready && i !== P.i) pvLoad(i, i === P.i + 1);
-  if(P.ready){ if(P.playing && hasMovie()) nextCut(P.S[P.i], P.T - P.S[P.i].at); pvDraw(); pvVoice(false); }
+  if(P.ready){ if(P.playing && hasMovie()) nextCut(P.S[P.i], P.T - P.S[P.i].at); pvDraw(); pvVoice(false); bgmSync(false); }
   pvUI();
   if(P.playing) P.raf = requestAnimationFrame(pvTick); }
 function pvEnd(){
-  const P = player; P.playing = false; vid.pause(); pvAudio.pause();
+  const P = player; P.playing = false; vid.pause(); pvAudio.pause(); bgmSync();
   if(P.rec) P.done?.(); else $('vInfo').textContent = 'Preview done. Total length ' + fmt(P.S.total) + '. Drag the bar to watch any part again.';
   pvUI(); }
 async function pvPlay(){
   const P = pvOpen(); if(!P || P.rec) return; getMix(); mixCtx.resume().catch(() => {}); await fontsReady();
-  if(P.playing){ P.playing = false; vid.pause(); pvAudio.pause(); pvUI(); return; }
+  bgmPrepare();   // music joins in as soon as it is ready
+  if(P.playing){ P.playing = false; vid.pause(); pvAudio.pause(); bgmSync(); pvUI(); return; }
   if(P.T >= P.S.total - .05){ P.T = 0; P.ready = false; }
   P.playing = true; P.last = performance.now(); $('vInfo').textContent = '';
   if(!P.ready || P.i < 0) await pvLoad(segAt(P.S, P.T), false); else pvMedia(true);
@@ -994,7 +1014,7 @@ function pvStep(dir){
   if(dir < 0) pvSeekTo(P.T - g.at > 1.5 || i === 0 ? g.at : P.S[i - 1].at);
   else pvSeekTo(i < P.S.length - 1 ? P.S[i + 1].at : P.S.total - .05); }
 function pvStop(){
-  const P = player; if(!P) return; P.gen++; P.playing = false; cancelAnimationFrame(P.raf); P.raf = 0; vid.pause(); pvAudio.pause();
+  const P = player; if(!P) return; P.gen++; P.playing = false; cancelAnimationFrame(P.raf); P.raf = 0; vid.pause(); pvAudio.pause(); bgmSync();
   if(P.rec){ P.stopped = true; P.done?.(); return; }
   player = null; $('vInfo').textContent = 'Stopped.'; pvUI(); drawStill(); }
 let dragging = false;
@@ -1013,8 +1033,9 @@ async function exportVideo(){
   const mime = pickMime(); if(!mime) return toast('This browser cannot record video');
   if(player) pvStop();
   await fontsReady(); getMix(); audioOut(); await mixCtx.resume().catch(() => {});
+  if($('bgmPick').value && !bgmOn()){ $('vInfo').textContent = 'Getting the music ready…'; await bgmPrepare(); }
   const P = pvOpen(); if(!P) return; P.rate = 1;
-  const stream = cv.captureStream(30); if(P.S.some(g => g.voice)) mixDest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+  const stream = cv.captureStream(30); if(P.S.some(g => g.voice) || bgmOn()) mixDest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
   const parts = [], rec = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: 6e6, audioBitsPerSecond: 160000});
   rec.ondataavailable = e => e.data.size && parts.push(e.data); rec.start(500); P.rec = rec;
   const end = new Promise(r => P.done = r);
@@ -1037,6 +1058,68 @@ $('pvPrev').onclick = () => pvStep(-1);
 $('pvNext').onclick = () => pvStep(1);
 $('pvRate').onchange = () => { if(player && !player.rec){ player.rate = +$('pvRate').value || 1; pvMedia(true); } };
 $('vTrans').onchange = () => { save(); if(player && !player.playing && player.ready) pvSeekTo(player.T); };
+
+// ---------- background music (bgm.js makes free moods; or the user's own file) ----------
+const bgmAudio = new Audio(); bgmAudio.loop = true; bgmAudio.preservesPitch = true;
+let bgmNode = null, bgmGain = null, bgmMod = null, bgmUrl = '', bgmFileUrl = '', bgmFileName = '', bgmJob = null, bgmLast = '';
+const bgmCache = {}, BGM_KEY = 'mes.bgm';
+const bgmOn = () => !!($('bgmPick').value && bgmUrl);
+function bgmRoute(){ getMix(); if(bgmNode) return; bgmNode = mixCtx.createMediaElementSource(bgmAudio); bgmGain = mixCtx.createGain(); bgmGain.gain.value = 0;
+  bgmNode.connect(bgmGain); bgmGain.connect(mixDest); bgmGain.connect(mixCtx.destination); }
+async function bgmMods(){ return bgmMod ??= await import('./bgm.js'); }
+// get the chosen music ready; moods are made once (a few seconds) and kept
+function bgmPrepare(){
+  const pick = $('bgmPick').value;
+  if(!pick){ bgmUrl = ''; return Promise.resolve(); }
+  if(pick === 'file'){ bgmUrl = bgmFileUrl; return Promise.resolve(); }
+  if(bgmCache[pick]){ bgmUrl = bgmCache[pick]; return Promise.resolve(); }
+  return bgmJob ??= (async () => { $('bgmInfo').textContent = 'Making the music…';
+    try{ const m = await bgmMods(); bgmCache[pick] = URL.createObjectURL(await m.renderMood(pick)); if($('bgmPick').value === pick) bgmUrl = bgmCache[pick]; bgmInfo(); }
+    catch(e){ $('bgmInfo').textContent = 'Could not make the music in this browser.'; bgmUrl = ''; }
+    finally{ bgmJob = null; } })(); }
+function bgmInfo(){ const pick = $('bgmPick').value; $('bgmChange').hidden = !(pick === 'file' && bgmFileUrl);
+  $('bgmInfo').textContent = !pick ? 'No background music.' : pick === 'file' ? (bgmFileName ? `Music: ${bgmFileName}. Make sure it's free to use on YouTube (see the list below).` : 'Pick a music file.')
+    : 'Free music made by the app. It plays under the voice in Preview and in the exported video, loops for the whole video and fades out at the end.'; }
+// keep the music in step with the preview clock, softer while the voice talks
+function bgmSync(force){
+  const P = player;
+  if(!(P && P.playing && P.ready && bgmOn())){ if(!bgmAudio.paused) bgmAudio.pause(); return; }
+  bgmRoute(); if(bgmAudio._url !== bgmUrl){ bgmAudio.src = bgmUrl; bgmAudio._url = bgmUrl; force = true; }
+  const d = bgmAudio.duration, at = d > 0 ? P.T % d : P.T;
+  bgmAudio.playbackRate = P.rate;
+  if(force || bgmAudio.paused){ try{ bgmAudio.currentTime = at; }catch(e){} bgmAudio.play().catch(() => {}); }
+  else if(d > 0){ const drift = Math.abs(bgmAudio.currentTime - at); if(drift > .6 && drift < d - .6) bgmAudio.currentTime = at; }
+  const g = P.S[P.i], v = g && g.voice, vt = g ? P.T - g.at - (g.pre || 0) : -1;
+  const talking = $('bgmDuck').checked && v && vt > -.3 && vt < v.dur + .2;
+  const fade = Math.min(1, P.T / 1.5, Math.max(0, (P.S.total - P.T) / 3));
+  const want = (+$('bgmVol').value / 100) * (talking ? .45 : 1) * fade;
+  bgmGain.gain.setTargetAtTime(want, mixCtx.currentTime, .12); }
+let bgmHearing = null;
+$('bgmHear').onclick = async () => {
+  if(bgmHearing){ bgmHearing.pause(); bgmHearing = null; $('bgmHear').textContent = '🎵 Hear'; return; }
+  if(!$('bgmPick').value) return toast('Pick a music first');
+  await bgmPrepare(); if(!bgmUrl) return;
+  const a = bgmHearing = new Audio(bgmUrl); a.volume = Math.max(.05, +$('bgmVol').value / 100); a.play().catch(() => {});
+  $('bgmHear').textContent = '■ Stop'; setTimeout(() => { if(bgmHearing === a){ a.pause(); bgmHearing = null; $('bgmHear').textContent = '🎵 Hear'; } }, 15000); };
+function bgmSave(){ try{ localStorage.setItem(BGM_KEY, JSON.stringify({pick: $('bgmPick').value === 'file' ? '' : $('bgmPick').value, vol: $('bgmVol').value, duck: $('bgmDuck').checked})); }catch(e){} }
+$('bgmPick').onchange = () => { const pick = $('bgmPick').value;
+  if(bgmHearing){ bgmHearing.pause(); bgmHearing = null; $('bgmHear').textContent = '🎵 Hear'; }
+  if(pick === 'file' && !bgmFileUrl){ $('bgmFile').click(); return; }
+  bgmLast = pick; bgmSave(); bgmInfo(); bgmPrepare().then(() => bgmSync(true)); };
+$('bgmFile').onchange = () => { const f = $('bgmFile').files[0];
+  if(!f){ $('bgmPick').value = bgmLast; return; }
+  if(bgmFileUrl) URL.revokeObjectURL(bgmFileUrl); bgmFileUrl = URL.createObjectURL(f); bgmFileName = f.name; bgmLast = 'file';
+  $('bgmPick').value = 'file'; bgmUrl = bgmFileUrl; bgmInfo(); bgmSync(true); };
+// cancel in the file picker: go back to the music picked before
+addEventListener('focus', () => setTimeout(() => { if($('bgmPick').value === 'file' && !bgmFileUrl) $('bgmPick').value = bgmLast; }, 600));
+$('bgmVol').oninput = () => { bgmSave(); if(bgmHearing) bgmHearing.volume = Math.max(.05, +$('bgmVol').value / 100); bgmSync(false); };
+$('bgmDuck').onchange = bgmSave;
+$('bgmChange').onclick = () => { $('bgmFile').value = ''; $('bgmFile').click(); };
+bgmMods().then(m => { $('bgmMoods').innerHTML = Object.entries(m.MOODS).map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`).join('');
+  let d = {}; try{ d = JSON.parse(localStorage.getItem(BGM_KEY) || '{}'); }catch(e){}
+  if(d.vol != null) $('bgmVol').value = d.vol; if(d.duck != null) $('bgmDuck').checked = d.duck;
+  if(d.pick && m.MOODS[d.pick]) $('bgmPick').value = bgmLast = d.pick; bgmInfo(); })
+  .catch(() => { $('bgmMoods').remove(); });
 
 // ---------- voices (same engines as ProDraw, copied into voice.js) ----------
 const voiceStore = {}; let voiceMod = null, mixCtx = null, mixDest = null;

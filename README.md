@@ -8,7 +8,8 @@ A one-page app for making movie explanation videos. It runs in the phone or comp
 4. Copy the explain prompt, paste the AI's answer back ("Scene 1: ...").
 5. While each scene is narrated, the video cuts between several shots from that scene (every 3–8 s, or your own "+ Shot now" picks).
 6. Pick a voice and tap Test voice to hear the first lines in a few seconds, then Make voices. Voices: Kokoro (English, Hindi), Supertonic 3 "New" voices (Hindi, English, Spanish, Portuguese, French, Arabic, Indonesian, Korean, Japanese), and the PC voice (Chatterbox, needs ProDraw Voice running on the computer).
-7. Pick a frame style (Cinema, Split card, Comic, Breaking news) and a scene change (fade, dip to black, slide, zoom, red wipe, flash or a mix). Preview with play/pause, a seek bar, ±5 s, scene skip and 0.5× to 2× speed, then export the video (the scene changes are in the export too).
+7. Pick background music: six free moods made by the app itself (Suspense, Emotional, Action, Mystery, Epic, Horror), safe for YouTube with no credit and no claims, or your own file (links to the YouTube Audio Library, Pixabay Music, Kevin MacLeod and Free Music Archive are in the app). Set the volume; the music gets softer while the voice talks and fades out at the end.
+8. Pick a frame style (Cinema, Split card, Comic, Breaking news) and a scene change (fade, dip to black, slide, zoom, red wipe, flash or a mix). Preview with play/pause, a seek bar, ±5 s, scene skip and 0.5× to 2× speed, then export the video (the scene changes are in the export too).
 
 Speech model: Xenova/whisper-tiny (Apache-2.0), run with @xenova/transformers 2.17.2 (Apache-2.0), files in `stt/`.
 
