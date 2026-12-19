@@ -42,7 +42,7 @@ function prepText(text, lang) {
   for (const [a, b] of Object.entries(swap)) t = t.split(a).join(b);
   t = t.replace(/[♥☆♡©\\]/g, "").replace(/@/g, " at ");
   t = t.replace(/ ([,.!?;:'])/g, "$1").replace(/\s+/g, " ").trim();
-  if (!/[.!?;:,'"')\]}…>]$/.test(t)) t += ".";
+  if (!/[.!?;:,'"')\]}…>。؟」』]$/.test(t)) t += ".";
   return `<${lang}>${t}</${lang}>`;
 }
 async function loadSupertonic(ort, getBytes2, onProgress) {
@@ -149,7 +149,9 @@ var VOICES = [
   k("hm_omega", "Omega (man) \xB7 natural"),
   v("hi_IN-priyamvada-medium", "Priyamvada (woman)"),
   v("hi_IN-pratham-medium", "Pratham (man)"),
-  v("hi_IN-rohan-medium", "Rohan (man)")
+  v("hi_IN-rohan-medium", "Rohan (man)"),
+  // Supertonic 3 reads 31 languages with the same download, so these cost nothing extra once one "New" voice is on the device
+  ...["es", "pt", "fr", "ar", "id", "ko", "ja"].flatMap(stAll)
 ];
 var voiceInfo = (id) => VOICES.find((x) => x.id === id);
 async function openCache() {
@@ -460,7 +462,8 @@ var SENTENCE_GAP = 0.35;
 var DOTS_GAP = 0.6;
 function sentences(text) {
   const out = [];
-  const parts = text.replace(/\s+/g, " ").trim().match(/[^.!?।…]+(?:\.{2,}|…|[.!?।]+)?["'”’)]*|[.!?।…]+/g) ?? [];
+  // also split on Japanese / Chinese 。！？ and the Arabic ؟, so those scripts are not read as one long line
+  const parts = text.replace(/\s+/g, " ").trim().match(/[^.!?।…。！？؟]+(?:\.{2,}|…|[.!?।。！？؟]+)?["'”’)」』]*|[.!?।…。！？؟]+/g) ?? [];
   for (const p of parts) {
     const t = p.trim();
     if (!/[\p{L}\p{N}]/u.test(t)) {

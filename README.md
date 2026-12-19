@@ -6,7 +6,8 @@ A one-page app for making movie explanation videos. It runs in the phone or comp
 2. Pick scenes: auto from the subtitles, with any AI (copy prompt, paste answer), or tap "+ Scene here" while watching.
 3. Make a screenshot, GIF or short clip for each scene, or download all as a zip.
 4. Copy the explain prompt, paste the AI's answer back ("Scene 1: ...").
-5. Pick a frame style (Cinema, Split card, Comic, Breaking news), preview, and export the video.
+5. Pick a voice and tap Test voice to hear the first lines in a few seconds, then Make voices. Voices: Kokoro (English, Hindi), Supertonic 3 "New" voices (Hindi, English, Spanish, Portuguese, French, Arabic, Indonesian, Korean, Japanese), and the PC voice (Chatterbox, needs ProDraw Voice running on the computer).
+6. Pick a frame style (Cinema, Split card, Comic, Breaking news), preview, and export the video.
 
 Speech model: Xenova/whisper-tiny (Apache-2.0), run with @xenova/transformers 2.17.2 (Apache-2.0), files in `stt/`.
 
