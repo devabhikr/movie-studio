@@ -851,6 +851,8 @@ async function voiceState(){ const id = $('vVoice').value; if(!voiceMod || !id) 
   if(busy) return; $('voiceInfo').textContent = have ? '✓ This voice is already on this device (also shared with ProDraw). No download needed.' : `This voice downloads once (about ${info?.mb || 160} MB), then works offline. Voices you already got in ProDraw on this browser are reused.`; }
 $('vVoice').onchange = () => { try{ localStorage.setItem(VOICE_KEY, $('vVoice').value); }catch(e){} drawStill(); voiceState(); };
 $('vUseVoice').onchange = drawStill;
+function timeLeft(sec){ sec = Math.round(sec); if(sec < 60) return 'less than a minute left';
+  const m = Math.floor(sec / 60), h = Math.floor(m / 60); return 'about ' + (h ? h + ' h ' + (m % 60) + ' min' : m + ' min' + (m < 10 && sec % 60 >= 30 ? ' 30 s' : '')) + ' left'; }
 function voiceJobs(){ const jobs = []; if(intro.trim()) jobs.push(['intro', intro]);
   scenes.forEach(sc => { if((sc.say || '').trim()) jobs.push([sc.id, sc.say]); }); if(outro.trim()) jobs.push(['outro', outro]); return jobs; }
 $('vMakeVoices').onclick = async () => {
@@ -859,16 +861,29 @@ $('vMakeVoices').onclick = async () => {
   if(!voiceJobs().length) return toast('Paste the explain text first (Scene 1: …)');
   if(!jobs.length) return toast('Voices are ready');
   busy = true; $('vMakeVoices').disabled = true; const info = $('voiceInfo'), p = $('vProg'); p.hidden = false; getMix();
-  try { let n = 0;
-    for(const [key, text] of jobs){ n++; info.textContent = `Making voice ${n} of ${jobs.length}…`; p.firstElementChild.style.width = ((n - 1) / jobs.length * 100) + '%';
-      const blob = await voiceMod.speak(id, text, (l, t) => { info.textContent = `Getting the voice (only the first time)… ${t ? Math.round(l / t * 100) + '%' : Math.round(l / 1048576) + ' MB'}`; });
+  // progress is counted in letters of text, so long scenes weigh more; time left uses only the time spent making voice (not the first download)
+  const all = jobs.reduce((a, [, t]) => a + t.length, 0) || 1, t00 = performance.now();
+  let n = 0, doneChars = 0, genMs = 0, pct = 0, est = null, estAt = 0, making = false;
+  const show = () => { const now = performance.now(), rest = est == null ? null : Math.max(0, est - (now - estAt) / 1000);
+    p.firstElementChild.style.width = pct + '%';
+    info.textContent = `Making voices… ${Math.floor(pct)}% · voice ${n} of ${jobs.length} · ${fmt((now - t00) / 1000)} so far · ` + (rest == null ? 'working out time left…' : timeLeft(rest)); };
+  const tick = setInterval(() => { if(making) show(); }, 1000); // keeps the clock moving between sentences
+  try {
+    for(const [key, text] of jobs){ n++; let jobStart = 0;
+      making = true; show();
+      const blob = await voiceMod.speak(id, text, (l, t) => { making = false; info.textContent = `Getting the voice (only the first time)… ${t ? Math.round(l / t * 100) + '%' : Math.round(l / 1048576) + ' MB'}`; }, undefined,
+        (d, tot) => { const now = performance.now(); if(!jobStart) jobStart = now; making = true;
+          const chars = doneChars + (tot ? d / tot : 1) * text.length, ms = genMs + now - jobStart; pct = Math.min(100, chars / all * 100);
+          if(chars > 0 && ms > 1500){ est = (all - chars) * ms / chars / 1000; estAt = now; } show(); });
+      if(jobStart) genMs += performance.now() - jobStart; doneChars += text.length;
       const buf = await mixCtx.decodeAudioData(await blob.arrayBuffer());
       if(voiceStore[key]?.url) URL.revokeObjectURL(voiceStore[key].url);
       voiceStore[key] = {text, voice: id, blob, buf, dur: buf.duration, url: URL.createObjectURL(blob)}; }
-    const S = segments(); info.textContent = `Voices ready. The video is now ${fmt(S.total)} long. Press Preview.`;
+    p.firstElementChild.style.width = '100%';
+    const S = segments(); info.textContent = `Voices ready (100%, took ${fmt((performance.now() - t00) / 1000)}). The video is now ${fmt(S.total)} long. Press Preview.`;
     renderScenes(); drawStill();
   } catch(e){ console.error(e); info.textContent = 'Voice problem: ' + (e.message || e); }
-  finally { busy = false; $('vMakeVoices').disabled = false; p.hidden = true; } };
+  finally { clearInterval(tick); busy = false; $('vMakeVoices').disabled = false; p.hidden = true; } };
 loadVoices();
 $('vPlay').onclick = () => run(false);
 $('vStop').onclick = () => { if(player) player.stop = true; };
