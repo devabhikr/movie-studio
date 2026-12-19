@@ -43,6 +43,7 @@ h2 small{font:500 14px Inter,sans-serif;color:var(--mut);margin-left:6px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .row+.row{margin-top:8px}
 video#vid{width:100%;max-height:46vh;background:#000;border-radius:10px;display:block}
+video#vid.busy{opacity:.2;pointer-events:none}
 .t{width:6.5em;font-variant-numeric:tabular-nums}
 #cues{max-height:40vh;overflow:auto;font-size:15px;margin-top:8px;border-top:1px solid var(--line)}
 .cue{padding:5px 4px;border-bottom:1px solid var(--line);display:flex;gap:8px}
@@ -229,6 +230,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
       <button id="pvFwd" class="sm" aria-label="Forward 5 seconds">+5s</button>
       <button id="pvNext" class="sm" aria-label="Next scene" title="Next scene">⏭</button>
       <label>Speed <select id="pvRate"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+      <button id="pvMute" class="sm" aria-label="Mute the preview" title="Mute the preview (the exported video keeps its sound)">🔊 Sound on</button>
       <span class="hint" id="pvWhere"></span>
     </div>
     <div class="row">
@@ -322,10 +324,17 @@ let lastNow = -1;
 vid.addEventListener('timeupdate', () => { $('clock').textContent = fmt(vid.currentTime); $('bPlay').textContent = vid.paused ? 'Play' : 'Pause';
   const t = vid.currentTime; let i = -1; for(let k = 0; k < cues.length; k++){ if(cues[k].s <= t) i = k; else break; }
   if(i !== lastNow){ $('cues').querySelector('.now')?.classList.remove('now'); const el = $('cues').querySelector(`[data-i="${i}"]`);
-    if(el){ el.classList.add('now'); if(!vid.paused) el.scrollIntoView({block:'nearest'}); } lastNow = i; } });
+    if(el){ el.classList.add('now'); if(!vid.paused && !player) cueScroll(el); } lastNow = i; } });
+// scroll only the subtitle list, never the page, so the screen does not jump while you watch
+function cueScroll(el){ const box = $('cues'), b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+  if(r.top < b.top) box.scrollTop -= b.top - r.top; else if(r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom; }
+// while Preview or Export uses the movie, dim the player on the left so only one video seems to play
+const vidNote = document.createElement('p'); vidNote.className = 'hint'; vidNote.hidden = true;
+vidNote.textContent = 'The preview on the right is using this video. Press Stop there to use it here again.'; vid.after(vidNote);
+function vidBusy(on){ vid.classList.toggle('busy', on); vidNote.hidden = !on || vid.hidden; }
 vid.addEventListener('play', () => $('bPlay').textContent = 'Pause');
 vid.addEventListener('pause', () => $('bPlay').textContent = 'Play');
-const togglePlay = () => vid.paused ? vid.play().catch(()=>{}) : vid.pause();
+const togglePlay = () => player ? toast('Press Stop in the preview first') : vid.paused ? vid.play().catch(()=>{}) : vid.pause();
 $('bPlay').onclick = togglePlay;
 $('bBack').onclick = () => vid.currentTime = Math.max(0, vid.currentTime - 5);
 $('bFwd').onclick = () => vid.currentTime = vid.currentTime + 5;
@@ -342,7 +351,7 @@ function addHere(){
   toast('Scene added at ' + fmt(t)); }
 
 document.addEventListener('keydown', e => {
-  if(e.target.closest('input,textarea,select') || e.ctrlKey || e.metaKey || e.altKey || !vid.src) return;
+  if(e.target.closest('input,textarea,select') || e.ctrlKey || e.metaKey || e.altKey || !vid.src || player) return;
   const k = e.key.toLowerCase();
   if(k === 'c'){ e.preventDefault(); addHere(); }
   else if(k === 'k' || k === ' '){ e.preventDefault(); togglePlay(); }
@@ -550,16 +559,20 @@ async function clip(t, len){
   await stopped; clearTimeout(guard); cancelAnimationFrame(raf); vid.muted = wasMuted; stream.getTracks().forEach(tr => tr.stop());
   return {blob: new Blob(parts, {type: mime.split(';')[0]}), ext: mime.includes('mp4') ? 'mp4' : 'webm'}; }
 
-$('makeAll').onclick = async () => {
+let stopAll = false;
+async function makeAll(){
   if(!scenes.length) return toast('Add scenes first'); if(!vid.src) return toast('Open the video first'); if(busy) return;
-  busy = true; const kind = $('allKind').value; const p = $('prog'); p.hidden = false; let ok = 0;
-  for(let i = 0; i < scenes.length; i++){ scenes[i].kind = kind; $('allInfo').textContent = `Making ${i+1} of ${scenes.length}…`;
+  busy = true; stopAll = false; const btn = $('makeAll'); btn.textContent = '■ Stop making'; btn.onclick = () => { stopAll = true; btn.disabled = true; btn.textContent = 'Stopping…'; };
+  const kind = $('allKind').value; const p = $('prog'); p.hidden = false; let ok = 0, i = 0;
+  try { for(; i < scenes.length && !stopAll; i++){ scenes[i].kind = kind; $('allInfo').textContent = `Making ${i+1} of ${scenes.length}…`;
     p.firstElementChild.style.width = (i / scenes.length * 100) + '%';
     if(await makeOne(scenes[i], i)) ok++;
     const card = $('scenes').querySelector(`[data-id="${scenes[i].id}"]`);
-    if(card){ const m = card.querySelector('.empty-media, .media'); if(m) m.outerHTML = mediaHTML(scenes[i]); card.querySelector('[data-a=dl]').disabled = !scenes[i].media; card.querySelector('[data-f=kind]').value = kind; } }
+    if(card){ const m = card.querySelector('.empty-media, .media'); if(m) m.outerHTML = mediaHTML(scenes[i]); card.querySelector('[data-a=dl]').disabled = !scenes[i].media; card.querySelector('[data-f=kind]').value = kind; } } }
+  finally { btn.onclick = makeAll; btn.disabled = false; btn.textContent = 'Make for all scenes'; busy = false; }
   p.firstElementChild.style.width = '100%'; setTimeout(() => p.hidden = true, 800);
-  $('allInfo').textContent = `Done: ${ok} of ${scenes.length} made.`; busy = false; save(); };
+  $('allInfo').textContent = stopAll ? `Stopped: ${ok} of ${scenes.length} made.` : `Done: ${ok} of ${scenes.length} made.`; save(); };
+$('makeAll').onclick = makeAll;
 
 // ---------- GIF encoder (no library) ----------
 function encodeGIF(frames, w, h, delay){
@@ -832,9 +845,11 @@ function split(g, t, S){
   const tl = textBlock((g.sc.title || 'Scene ' + (g.i + 1)).toUpperCase(), '400 46px Anton', x, 262, 410, 50, '#fff');
   cx.restore();
   const say = wordsOf(g.text).map(clean).join(' '); const shown = say.slice(0, Math.ceil(say.length * Math.min(1, t / (g.dur * .8))));
-  const lines = wrapWords(wordsOf(shown), '600 27px Inter', 410).slice(0, 8);
-  cx.fillStyle = '#e8dcdf'; lines.forEach((l, i) => cx.fillText(l.join(' '), x, 262 + tl * 50 + 30 + i * 38));
-  if(shown.length < say.length && Math.floor(t * 3) % 2 === 0){ const last = lines[lines.length - 1] || []; cx.fillRect(x + cx.measureText(last.join(' ')).width + 4, 262 + tl * 50 + 4 + (lines.length - 1) * 38, 3, 32); }
+  // keep the story above the scene dots: show only the lines that fit, newest at the bottom as the text types in
+  const top = 262 + tl * 50 + 30, fit = Math.max(1, Math.floor((582 - top) / 38) + 1);
+  const lines = wrapWords(wordsOf(shown), '600 27px Inter', 410).slice(-fit);
+  cx.fillStyle = '#e8dcdf'; lines.forEach((l, i) => cx.fillText(l.join(' '), x, top + i * 38));
+  if(shown.length < say.length && Math.floor(t * 3) % 2 === 0){ const last = lines[lines.length - 1] || []; cx.fillRect(x + cx.measureText(last.join(' ')).width + 4, top - 26 + (lines.length - 1) * 38, 3, 32); }
   const n = scenes.length; for(let i = 0; i < Math.min(n, 14); i++){ cx.fillStyle = i <= g.i ? RED : 'rgba(255,255,255,.2)'; cx.beginPath(); cx.arc(x + 12 + i * 28, 612, 9, 0, 7); cx.fill(); }
   cx.font = '700 22px Inter'; cx.fillStyle = '#b9aab0'; cx.fillText(fmt(g.sc.s) + ' – ' + fmt(g.sc.e), x, 660);
   bar(S, g, t); }
@@ -922,7 +937,11 @@ function drawTrans(kind, p){
 
 let player = null;   // {S, T, playing, rate, i, ready, gen, rec, last, raf}
 const pvAudio = new Audio(); let pvNode = null;
-function audioOut(){ getMix(); if(!pvNode){ pvNode = mixCtx.createMediaElementSource(pvAudio); pvNode.connect(mixDest); pvNode.connect(mixCtx.destination); } }
+function audioOut(){ getMix(); if(!pvNode){ pvNode = mixCtx.createMediaElementSource(pvAudio); pvNode.connect(mixDest); pvNode.connect(spkOut()); } }
+let spkGain = null, pvMuted = false;
+function spkOut(){ getMix(); if(!spkGain){ spkGain = mixCtx.createGain(); spkGain.gain.value = pvMuted ? 0 : 1; spkGain.connect(mixCtx.destination); } return spkGain; }
+$('pvMute').onclick = () => { pvMuted = !pvMuted; spkOut().gain.value = pvMuted ? 0 : 1;
+  $('pvMute').textContent = pvMuted ? '🔇 Muted' : '🔊 Sound on'; $('pvMute').classList.toggle('go', pvMuted); };
 const segAt = (S, T) => { let i = 0; while(i < S.length - 1 && S[i + 1].at <= T) i++; return i; };
 const hasMovie = () => vid.src && vid.videoWidth;
 const cutAt = (g, t) => g.cuts && g.cuts.length > 1 ? Math.min(g.cuts.length - 1, Math.max(0, Math.floor(t / (g.dur / g.cuts.length)))) : 0;
@@ -1006,7 +1025,8 @@ function pvUI(){
   let where = ''; if(P){ const g = P.S[segAt(P.S, T)]; where = g.type === 'intro' ? 'Intro' : g.type === 'outro' ? 'Outro' : 'Scene ' + (g.i + 1) + ' of ' + scenes.length; }
   $('pvWhere').textContent = where;
   for(const id of ['vPlay', 'pvSeek', 'pvBack', 'pvFwd', 'pvPrev', 'pvNext', 'pvRate', 'vExport']) $(id).disabled = rec;
-  const p = $('vProg'); p.hidden = !rec; if(rec) p.firstElementChild.style.width = (T / P.S.total * 100) + '%'; }
+  const p = $('vProg'); p.hidden = !rec; if(rec) p.firstElementChild.style.width = (T / P.S.total * 100) + '%';
+  vidBusy(!!P); }
 
 async function exportVideo(){
   if(player && player.rec) return; if(!scenes.length) return toast('Add scenes first');
