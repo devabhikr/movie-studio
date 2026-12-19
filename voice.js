@@ -42,7 +42,7 @@ function prepText(text, lang) {
   for (const [a, b] of Object.entries(swap)) t = t.split(a).join(b);
   t = t.replace(/[♥☆♡©\\]/g, "").replace(/@/g, " at ");
   t = t.replace(/ ([,.!?;:'])/g, "$1").replace(/\s+/g, " ").trim();
-  if (!/[.!?;:,'"')\]}…>]$/.test(t)) t += ".";
+  if (!/[.!?;:,'"')\]}…>。؟」』]$/.test(t)) t += ".";
   return `<${lang}>${t}</${lang}>`;
 }
 async function loadSupertonic(ort, getBytes2, onProgress) {
@@ -149,7 +149,9 @@ var VOICES = [
   k("hm_omega", "Omega (man) \xB7 natural"),
   v("hi_IN-priyamvada-medium", "Priyamvada (woman)"),
   v("hi_IN-pratham-medium", "Pratham (man)"),
-  v("hi_IN-rohan-medium", "Rohan (man)")
+  v("hi_IN-rohan-medium", "Rohan (man)"),
+  // Supertonic 3 reads 31 languages with the same download, so these cost nothing extra once one "New" voice is on the device
+  ...["es", "pt", "fr", "ar", "id", "ko", "ja"].flatMap(stAll)
 ];
 var voiceInfo = (id) => VOICES.find((x) => x.id === id);
 async function openCache() {
@@ -216,6 +218,19 @@ function loadRuntime(onProgress) {
       await blobUrl(ORT + "ort.wasm.min.mjs", "text/javascript")
     );
     ort.env.wasm.numThreads = 1;
+    // run the voice engine in a background worker, so making voices does not freeze the page
+    // ("This page isn't responding"). The worker takes over the input data it is given,
+    // so each run gets its own copy (some inputs, like the voice style, are used again).
+    ort.env.wasm.proxy = true;
+    const run0 = ort.InferenceSession.prototype.run;
+    ort.InferenceSession.prototype.run = function(feeds, ...rest) {
+      const copy = {};
+      for (const k in feeds) {
+        const t = feeds[k];
+        copy[k] = new ort.Tensor(t.type, t.data.slice(), t.dims);
+      }
+      return run0.call(this, copy, ...rest);
+    };
     ort.env.wasm.wasmPaths = {
       mjs: await blobUrl(ORT + "ort-wasm-simd-threaded.mjs", "text/javascript"),
       wasm: await blobUrl(ORT + "ort-wasm-simd-threaded.wasm", "application/wasm", onProgress)
@@ -229,7 +244,8 @@ function loadRuntime(onProgress) {
       ort,
       createPhonemize: mod.default,
       wasm: await blobUrl(PHONEMIZE + "piper_phonemize.wasm", "application/wasm"),
-      data: await blobUrl(PHONEMIZE + "piper_phonemize.data", "application/octet-stream", onProgress)
+      // the 18 MB word list is read once and handed to every phonemizer copy (no new download per copy)
+      data: await getBytes(PHONEMIZE + "piper_phonemize.data", onProgress)
     };
   })());
   runtime.catch(() => runtime = null);
@@ -268,20 +284,47 @@ function loadVoice(rt, id, onProgress) {
   }
   return p;
 }
-function phonemize(rt, lang, text) {
-  return new Promise((resolve, reject) => {
-    rt.createPhonemize({
-      print: (data) => {
-        try {
-          resolve(JSON.parse(data));
-        } catch (e) {
-          reject(e);
-        }
-      },
-      printErr: (m) => reject(new Error(m)),
-      locateFile: (u) => u.endsWith(".wasm") ? rt.wasm : u.endsWith(".data") ? rt.data : u
-    }).then((m) => m.callMain(["-l", lang, "--input", JSON.stringify([{ text }]), "--espeak_data", "/espeak-ng-data"])).catch(reject);
+// One phonemizer is kept and reused. Making a new one for every sentence (as before) loaded the
+// 18 MB word list into fresh memory each time, so long scripts made the whole page slow.
+// A copy leaks a little memory on each use, so it is swapped for a fresh one after a while.
+var phonemizer = null;
+async function newPhonemizer(rt) {
+  const box = { uses: 0, chars: 0, onLine: null };
+  box.mod = await rt.createPhonemize({
+    print: (data) => box.onLine?.(data),
+    printErr: (m) => box.onErr?.(new Error(m)),
+    getPreloadedPackage: () => rt.data,
+    locateFile: (u) => u.endsWith(".wasm") ? rt.wasm : u
   });
+  return box;
+}
+async function phonemize(rt, lang, text) {
+  for (let attempt = 0; ; attempt++) {
+    if (!phonemizer || phonemizer.uses >= 25 || phonemizer.chars >= 6e3) phonemizer = newPhonemizer(rt);
+    const p = phonemizer;
+    let box;
+    try {
+      box = await p;
+      box.uses++;
+      box.chars += text.length;
+      return await new Promise((resolve, reject) => {
+        box.onLine = (data) => {
+          try {
+            resolve(JSON.parse(data));
+          } catch (e) {
+            reject(e);
+          }
+        };
+        box.onErr = reject;
+        box.mod.callMain(["-l", lang, "--input", JSON.stringify([{ text }]), "--espeak_data", "/espeak-ng-data"]);
+      });
+    } catch (e) {
+      if (phonemizer === p) phonemizer = null;
+      if (attempt) throw e;
+    } finally {
+      if (box) box.onLine = box.onErr = null;
+    }
+  }
 }
 function wavBlob(pcm, sampleRate) {
   const buf = new ArrayBuffer(44 + pcm.length * 2);
@@ -419,7 +462,8 @@ var SENTENCE_GAP = 0.35;
 var DOTS_GAP = 0.6;
 function sentences(text) {
   const out = [];
-  const parts = text.replace(/\s+/g, " ").trim().match(/[^.!?।…]+(?:\.{2,}|…|[.!?।]+)?["'”’)]*|[.!?।…]+/g) ?? [];
+  // also split on Japanese / Chinese 。！？ and the Arabic ؟, so those scripts are not read as one long line
+  const parts = text.replace(/\s+/g, " ").trim().match(/[^.!?।…。！？؟]+(?:\.{2,}|…|[.!?।。！？؟]+)?["'”’)」』]*|[.!?।…。！？؟]+/g) ?? [];
   for (const p of parts) {
     const t = p.trim();
     if (!/[\p{L}\p{N}]/u.test(t)) {
@@ -485,9 +529,14 @@ async function sayOne(rt, voice, info, text) {
   const out = await session.run(feeds);
   return trimQuiet(Float32Array.from(out[session.outputNames[0]].data), config.audio.sample_rate);
 }
-async function speak(id, text, onProgress, pcOpts) {
+async function speak(id, text, onProgress, pcOpts, onSay) {
   const pcInfo = voiceInfo(id);
-  if (pcInfo?.engine === "pc") return pcSpeak(text, pcInfo.lang, pcOpts?.ref, pcOpts?.expressive);
+  if (pcInfo?.engine === "pc") {
+    onSay?.(0, 1);
+    const blob = await pcSpeak(text, pcInfo.lang, pcOpts?.ref, pcOpts?.expressive);
+    onSay?.(1, 1);
+    return blob;
+  }
   await prepareVoice(id, onProgress);
   const rt = await loadRuntime();
   const voice = await loadVoice(rt, id);
@@ -495,9 +544,14 @@ async function speak(id, text, onProgress, pcOpts) {
   const rate = voice.config.audio.sample_rate;
   const parts = [];
   const said = info.engine === "supertonic" ? supertonicText(text) : dropTags(text);
-  for (const s of sentences(said)) {
+  const list = sentences(said);
+  onSay?.(0, list.length);
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i];
     const pcm = await sayOne(rt, voice, info, s.text);
     if (pcm.length) parts.push({ pcm, gap: s.gap });
+    onSay?.(i + 1, list.length);
+    await new Promise((r) => setTimeout(r));
   }
   return wavBlob(joinSentences(parts, rate), rate);
 }
