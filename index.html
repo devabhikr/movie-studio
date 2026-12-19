@@ -1113,7 +1113,10 @@ $('sttGo').onclick = async () => {
     p.firstElementChild.style.width = '100%';
     info.textContent = sttStop ? `Stopped. ${got.length} lines made.` : `Done: ${got.length} lines made from the sound. Check them, the small speech model can mishear names.`;
   } catch(e){ console.error(e); info.textContent = 'Speech engine problem: ' + (e.message || e); }
-  finally { busy = false; $('sttGo').disabled = false; $('sttStopBtn').hidden = true; setTimeout(() => p.hidden = true, 800); } };
+  finally { busy = false; $('sttGo').disabled = false; $('sttStopBtn').hidden = true; setTimeout(() => p.hidden = true, 800); freeSpeech(); } };
+// the speech engines and the sound reader hold a lot of memory (up to 4 models + the movie reader), so close them when done
+function freeSpeech(){ sttWorkers.splice(0).forEach(w => w?.terminate());
+  const f = ffP; ffP = null; f?.then(box => box.ff.terminate(), () => {}).catch(() => {}); }
 $('sttStopBtn').onclick = () => { sttStop = true; };
 vid.addEventListener('loadedmetadata', () => { if(!$('sttTo').value) $('sttTo').value = fmt(vid.duration); });
 
