@@ -1,0 +1,11 @@
+# Movie Explain Studio
+
+A one-page app for making movie explanation videos. It runs in the phone or computer browser, free, and nothing is uploaded.
+
+1. Open a movie and its subtitles (.srt / .vtt), or read the subtitles built into an MKV / WebM / MP4, or make subtitles from the sound (small Whisper model, runs on the device).
+2. Pick scenes: auto from the subtitles, with any AI (copy prompt, paste answer), or tap "+ Scene here" while watching.
+3. Make a screenshot, GIF or short clip for each scene, or download all as a zip.
+4. Copy the explain prompt, paste the AI's answer back ("Scene 1: ...").
+5. Pick a frame style (Cinema, Split card, Comic, Breaking news), preview, and export the video.
+
+Speech model: Xenova/whisper-tiny (Apache-2.0), run with @xenova/transformers 2.17.2 (Apache-2.0), files in `stt/`.

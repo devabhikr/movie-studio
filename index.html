@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Movie Explain Studio</title>
+<meta name="claude:search" content="A phone-friendly studio for making movie explanation videos. Open a movie and its subtitles, let the app pick key scenes by time or add your own, then make a screenshot, GIF or short clip for each scene and copy a ready prompt for any AI. Dark cinema look with a red accent, like a simple video editor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Bangers&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121011);--card:light-dark(#f4f1f1,#1d1a1b);--line:light-dark(#ddd5d5,#332d2f);--ink:light-dark(#191516,#f3eeee);--mut:light-dark(#6a5f61,#a99ea0);--red:#e0383c;--red2:light-dark(#b4232a,#ff6b6e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,"Nirmala UI",sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer;font-weight:600}
+button.go{background:var(--red);border-color:var(--red);color:#fff}
+button.sm{min-height:36px;padding:0 10px;font-size:14px}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--red2);outline-offset:2px}
+input,select,textarea{font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px}
+textarea{width:100%;resize:vertical}
+input[type=file]{width:100%;padding:8px}
+label{display:inline-flex;gap:6px;align-items:center}
+[hidden]{display:none!important}
+.hero{background:#121011;color:#f3eeee;padding:18px 16px 16px;border-bottom:4px solid var(--red)}
+.hero h1{font:400 clamp(32px,7vw,48px)/1.05 Anton,Impact,sans-serif;margin:0;letter-spacing:.5px}
+.hero h1 b{color:var(--red);font-weight:400}
+.hero p{margin:6px 0 0;color:#cfc4c6;max-width:60ch}
+main{max-width:1240px;margin:0 auto;padding:12px 16px 120px;display:grid;gap:16px}
+@media(min-width:950px){main{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}.left{position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto}}
+.left,.right{display:grid;gap:14px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+h2{margin:0 0 8px;font:400 24px/1.1 Anton,Impact,sans-serif;letter-spacing:.4px}
+h2 small{font:500 14px Inter,sans-serif;color:var(--mut);margin-left:6px}
+.hint{color:var(--mut);font-size:14px;margin:4px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row+.row{margin-top:8px}
+video#vid{width:100%;max-height:46vh;background:#000;border-radius:10px;display:block}
+.t{width:6.5em;font-variant-numeric:tabular-nums}
+#cues{max-height:40vh;overflow:auto;font-size:15px;margin-top:8px;border-top:1px solid var(--line)}
+.cue{padding:5px 4px;border-bottom:1px solid var(--line);display:flex;gap:8px}
+.cue.now{background:color-mix(in srgb,var(--red) 18%,transparent)}
+.cue button{min-height:30px;padding:0 6px;font:600 13px Inter,sans-serif;color:var(--red2);background:none;border:0;text-decoration:underline}
+.scene{background:var(--bg);border:1px solid var(--line);border-left:5px solid var(--red);border-radius:12px;padding:10px;display:grid;gap:8px}
+.scene+.scene{margin-top:10px}
+.scene.busy{opacity:.7}
+.shead{display:flex;gap:8px;align-items:center}
+.num{font:400 22px/1 Anton,sans-serif;color:var(--red2);min-width:1.6em}
+.shead input{flex:1;font-weight:600}
+.media{background:#000;border-radius:8px;overflow:hidden;line-height:0;position:relative}
+.media img,.media video{width:100%;display:block;max-height:240px;object-fit:contain}
+.media .tag{position:absolute;left:6px;top:6px;background:var(--red);color:#fff;font:700 12px/1.6 Inter;padding:0 6px;border-radius:4px}
+.empty-media{background:repeating-linear-gradient(45deg,var(--card),var(--card) 10px,transparent 10px,transparent 20px);border:1px dashed var(--line);border-radius:8px;padding:18px;text-align:center;color:var(--mut);font-size:14px}
+details summary{cursor:pointer;color:var(--mut);font-size:14px}
+details p{margin:4px 0;font-size:14px;white-space:pre-wrap}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#121011;border-top:3px solid var(--red);padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:center}
+.bar button{background:#2a2526;color:#fff;border-color:#3d3537}
+.bar button.go{background:var(--red);border-color:var(--red)}
+.bar .clock{color:#fff;font:600 15px Inter;align-self:center;font-variant-numeric:tabular-nums;min-width:4.5em;text-align:center}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;z-index:9;max-width:92vw;text-align:center}
+pre{white-space:pre-wrap;max-height:180px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:13px}
+kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);border-radius:4px;padding:0 5px}
+.prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px}
+.prog i{display:block;height:100%;width:0;background:var(--red)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <h1>Movie <b>Explain</b> Studio</h1>
+  <p>Open a movie and its subtitles. Pick the key scenes, make a screenshot, GIF or short clip for each one, and copy a ready prompt for any AI.</p>
+</header>
+
+<main>
+<div class="left">
+  <section id="secVideo">
+    <h2>Video</h2>
+    <p class="hint" id="vidHint">Open the movie from your phone. It stays on your phone and is not uploaded.</p>
+    <input type="file" id="videoFile" accept="video/*">
+    <video id="vid" controls playsinline muted hidden></video>
+    <p class="hint" id="keysHint" hidden><kbd>C</kbd> add scene here · <kbd>K</kbd> play/pause · <kbd>J</kbd>/<kbd>L</kbd> 5 s back/forward · <kbd>,</kbd>/<kbd>.</kbd> one frame</p>
+  </section>
+
+  <section id="secSubs">
+    <h2>Subtitles <small>.srt or .vtt</small></h2>
+    <input type="file" id="subFile" accept=".srt,.vtt,.txt,text/*">
+    <textarea id="subPaste" rows="3" placeholder="…or paste the subtitle text here"></textarea>
+    <div class="row"><button id="subLoad" class="sm">Use pasted text</button><button id="srtDl" class="sm" hidden>Download .srt</button><span class="hint" id="subInfo"></span></div>
+    <details class="more" style="margin-top:10px">
+      <summary>Subtitles inside the movie file</summary>
+      <p class="hint">Many MKV and MP4 movies carry their own subtitles. This reads them from the video you opened above.</p>
+      <div class="row"><button id="innerFind" class="sm go">Find subtitles in the video</button></div>
+      <div class="row" id="innerPick" hidden><select id="innerTrack" style="flex:1"></select><button id="innerUse" class="sm">Use</button></div>
+      <p class="hint" id="innerInfo"></p>
+    </details>
+    <details class="more" style="margin-top:6px">
+      <summary>Make subtitles from the sound</summary>
+      <p class="hint">For movies with no subtitles, or with text burned into the picture. A small speech model (about 45 MB, downloaded once) listens to the movie on your phone. It plays the movie fast and silently, so 10 minutes takes a few minutes. Start with one part to test.</p>
+      <div class="row">
+        <label>Language <select id="sttLang"><option value="">Auto</option><option value="english">English</option><option value="hindi">Hindi</option><option value="urdu">Urdu</option><option value="tamil">Tamil</option><option value="telugu">Telugu</option><option value="bengali">Bengali</option><option value="korean">Korean</option><option value="japanese">Japanese</option><option value="spanish">Spanish</option></select></label>
+        <label>Write <select id="sttTask"><option value="transcribe">as spoken</option><option value="translate">in English</option></select></label>
+      </div>
+      <div class="row">
+        <label>From <input id="sttFrom" class="t" value="0:00"></label>
+        <label>To <input id="sttTo" class="t" placeholder="end"></label>
+        <label><input type="checkbox" id="sttAdd" checked> keep other lines</label>
+      </div>
+      <div class="row"><button id="sttGo" class="sm go">Make subtitles</button><button id="sttStopBtn" class="sm" hidden>Stop</button></div>
+      <div class="prog" id="sttProg" hidden><i></i></div>
+      <p class="hint" id="sttInfo"></p>
+    </details>
+    <div id="cues"></div>
+  </section>
+</div>
+
+<div class="right">
+  <section id="secPick">
+    <h2>Pick scenes</h2>
+    <p class="hint">Let the app cut the movie into scenes from the subtitles, ask any AI to pick the best moments, or add scenes yourself with the red button while you watch.</p>
+    <div class="row">
+      <label>About <input id="autoLen" type="number" min="5" max="600" value="40" class="t" style="width:5em"> sec each</label>
+      <button id="autoBtn" class="go">Auto pick from subtitles</button>
+    </div>
+    <details style="margin-top:10px">
+      <summary>Let AI pick the scenes</summary>
+      <div class="row" style="margin-top:8px">
+        <label>How many <input id="aiCount" type="number" min="3" max="80" value="12" style="width:5em"></label>
+        <button id="aiCopy" class="sm">Copy prompt</button>
+      </div>
+      <p class="hint">Paste it in ChatGPT, Claude or Gemini. Paste the answer here:</p>
+      <textarea id="aiAnswer" rows="4" placeholder="0:12:05 --> 0:12:40 | Hero meets the old man"></textarea>
+      <div class="row"><button id="aiUse" class="sm">Use these scenes</button></div>
+    </details>
+  </section>
+
+  <section id="secScenes">
+    <h2>Scenes <small id="sceneCount"></small></h2>
+    <div class="row">
+      <label>Make <select id="allKind"><option value="shot">Screenshots</option><option value="gif">GIFs</option><option value="clip">Clips</option></select></label>
+      <label>Length <input id="mLen" type="number" min="1" max="15" value="4" style="width:4em"> sec</label>
+      <label><input type="checkbox" id="withSound"> clip sound</label>
+    </div>
+    <div class="row">
+      <button id="makeAll" class="go">Make for all scenes</button>
+      <button id="zipAll">Download all (zip)</button>
+      <button id="clearAll" class="sm">Clear scenes</button>
+    </div>
+    <div class="prog" id="prog" hidden><i></i></div>
+    <p class="hint" id="allInfo"></p>
+    <div id="scenes" style="margin-top:10px"></div>
+  </section>
+
+  <section id="secPrompt">
+    <h2>Explain prompt</h2>
+    <p class="hint">Copies every scene with its time and what is said, and asks the AI to write new explain lines, one per scene. You will paste the answer back in the next step (voice), coming soon.</p>
+    <div class="row">
+      <label>Language <select id="pLang"><option>English</option><option>Hindi</option><option>Hinglish</option></select></label>
+      <label>Style <select id="pTone"><option value="fun">Fun and simple</option><option value="drama">Dramatic storyteller</option><option value="kids">For kids</option></select></label>
+    </div>
+    <div class="row"><input id="pMovie" placeholder="Movie name (optional)" style="flex:1"><button id="pCopy" class="go">Copy explain prompt</button></div>
+    <pre id="pPreview" hidden></pre>
+    <p class="hint" style="margin-top:10px">Paste the AI's answer here. Each "Scene 1:", "Scene 2:" line goes to its scene, plus "Intro:" and "Outro:".</p>
+    <textarea id="sayPaste" rows="4" placeholder="Intro: You won't believe this movie…&#10;Scene 1: Our hero wakes up in a strange town…"></textarea>
+    <div class="row"><button id="sayUse" class="sm">Use this text</button><span class="hint" id="sayInfo"></span></div>
+  </section>
+
+  <section id="secMake">
+    <h2>Make the video</h2>
+    <p class="hint">Pick a style and press Preview. The explain text shows as captions. Voice comes in the next step.</p>
+    <div class="row">
+      <label>Style <select id="vStyle"><option value="cinema">Cinema</option><option value="split">Split card</option><option value="comic">Comic</option><option value="news">Breaking news</option></select></label>
+      <input id="vChannel" placeholder="Channel name" style="flex:1;min-width:9em">
+      <label><input type="checkbox" id="vSub" checked> Subscribe button</label>
+    </div>
+    <canvas id="cv" width="1280" height="720" style="width:100%;border-radius:10px;background:#000;margin-top:10px;display:block"></canvas>
+    <div class="row" style="margin-top:8px">
+      <button id="vPlay" class="go">▶ Preview</button>
+      <button id="vStop">Stop</button>
+      <button id="vExport">Export video</button>
+    </div>
+    <div class="prog" id="vProg" hidden><i></i></div>
+    <p class="hint" id="vInfo"></p>
+  </section>
+</div>
+</main>
+
+<div class="bar" id="bar" hidden>
+  <button id="bBack" aria-label="Back 5 seconds">−5s</button>
+  <button id="bPlay" aria-label="Play or pause">Play</button>
+  <button id="bFwd" aria-label="Forward 5 seconds">+5s</button>
+  <span class="clock" id="clock">0:00</span>
+  <button id="bAdd" class="go">+ Scene here</button>
+</div>
+<div id="toast" hidden></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const vid = $('vid');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let cues = [];          // {s,e,text}
+let subRaw = '';
+let scenes = [];        // {id,title,s,e,shot,kind,text, media?}
+let videoName = '';
+let videoFile = null;
+let busy = false;
+let lastCapture = 0;
+let downloads = null;
+
+// ---------- time ----------
+function fmt(t){ t = Math.max(0, t||0); const h = Math.floor(t/3600), m = Math.floor(t%3600/60), s = Math.floor(t%60);
+  return (h ? h+':'+String(m).padStart(2,'0') : m) + ':' + String(s).padStart(2,'0'); }
+function fmtMs(t){ return fmt(t) + '.' + String(Math.floor((t%1)*10)); }
+function parseT(str){ str = String(str).trim().replace(',', '.'); if(!str) return NaN;
+  if(!str.includes(':')) return parseFloat(str);
+  const p = str.split(':').map(parseFloat); let t = 0; for(const x of p) t = t*60 + (x||0); return t; }
+
+// ---------- toast ----------
+let tt;
+function toast(msg){ const el = $('toast'); el.textContent = msg; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, 2800); }
+
+// ---------- storage ----------
+const KEY = 'mes.v1';
+function meta(){ return scenes.map(({id,title,s,e,shot,kind,text,say}) => ({id,title,s,e,shot,kind,text,say})); }
+let intro = '', outro = '';
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify({scenes:meta(), subRaw: subRaw.length < 1500000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value})); }catch(e){} }
+function restore(d){ if(!d) return; if(d.subRaw){ subRaw = d.subRaw; cues = parseSubs(subRaw); renderCues(); }
+  if(Array.isArray(d.scenes)) scenes = d.scenes.map(x => ({...x})); videoName = d.videoName || '';
+  intro = d.intro || ''; outro = d.outro || ''; if(d.style) $('vStyle').value = d.style; if(d.channel) $('vChannel').value = d.channel; if(d.movie) $('pMovie').value = d.movie;
+  if(videoName && scenes.length) $('vidHint').textContent = 'Open "' + videoName + '" again to make pictures and clips. Your scenes are kept.';
+  renderScenes(); }
+
+// ---------- subtitles ----------
+function parseSubs(raw){
+  const out = []; const blocks = raw.replace(/\r/g,'').split(/\n\s*\n/);
+  const tre = /((?:\d+:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)\s*-->\s*((?:\d+:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)/;
+  for(const b of blocks){ const lines = b.split('\n'); const i = lines.findIndex(l => tre.test(l)); if(i < 0) continue;
+    const m = lines[i].match(tre); const text = lines.slice(i+1).join(' ').replace(/<[^>]+>/g,'').replace(/\{[^}]+\}/g,'').replace(/\s+/g,' ').trim();
+    if(text) out.push({s: parseT(m[1]), e: parseT(m[2]), text}); }
+  out.sort((a,b) => a.s - b.s); return out; }
+function loadSubs(raw){ subRaw = raw; cues = parseSubs(raw);
+  if(!cues.length){ $('subInfo').textContent = 'No subtitle times found in this text.'; renderCues(); return; }
+  renderCues(); save(); toast(cues.length + ' subtitle lines loaded'); }
+function renderCues(){
+  $('subInfo').textContent = cues.length ? cues.length + ' lines, ' + fmt(cues[0].s) + ' to ' + fmt(cues[cues.length-1].e) : '';
+  const max = 3000; // keep the list light on phones
+  $('cues').innerHTML = cues.slice(0, max).map((c,i) => `<div class="cue" data-i="${i}"><button data-t="${c.s}">${fmt(c.s)}</button><span>${esc(c.text)}</span></div>`).join('')
+    + (cues.length > max ? `<p class="hint">Showing the first ${max} lines.</p>` : ''); }
+function textIn(s, e){ return cues.filter(c => c.e > s && c.s < e).map(c => c.text).join(' '); }
+
+$('subFile').onchange = async e => { const f = e.target.files[0]; if(!f) return; loadSubs(await f.text()); };
+$('subLoad').onclick = () => loadSubs($('subPaste').value);
+$('cues').onclick = e => { const b = e.target.closest('button[data-t]'); if(b && vid.src){ vid.currentTime = +b.dataset.t; } };
+
+// ---------- video ----------
+$('videoFile').onchange = e => { const f = e.target.files[0]; if(!f) return;
+  if(vid.src) URL.revokeObjectURL(vid.src);
+  videoFile = f; vid.src = URL.createObjectURL(f); vid.hidden = false; $('bar').hidden = false; $('keysHint').hidden = false;
+  videoName = f.name; $('vidHint').textContent = f.name; save(); };
+vid.addEventListener('loadedmetadata', () => toast('Video ready: ' + fmt(vid.duration)));
+vid.addEventListener('error', () => toast('This browser cannot play this video file. Try an MP4.'));
+let lastNow = -1;
+vid.addEventListener('timeupdate', () => { $('clock').textContent = fmt(vid.currentTime); $('bPlay').textContent = vid.paused ? 'Play' : 'Pause';
+  const t = vid.currentTime; let i = -1; for(let k = 0; k < cues.length; k++){ if(cues[k].s <= t) i = k; else break; }
+  if(i !== lastNow){ $('cues').querySelector('.now')?.classList.remove('now'); const el = $('cues').querySelector(`[data-i="${i}"]`);
+    if(el){ el.classList.add('now'); if(!vid.paused) el.scrollIntoView({block:'nearest'}); } lastNow = i; } });
+vid.addEventListener('play', () => $('bPlay').textContent = 'Pause');
+vid.addEventListener('pause', () => $('bPlay').textContent = 'Play');
+const togglePlay = () => vid.paused ? vid.play().catch(()=>{}) : vid.pause();
+$('bPlay').onclick = togglePlay;
+$('bBack').onclick = () => vid.currentTime = Math.max(0, vid.currentTime - 5);
+$('bFwd').onclick = () => vid.currentTime = vid.currentTime + 5;
+$('bAdd').onclick = addHere;
+
+function addHere(){
+  if(!vid.src) return toast('Open the video first');
+  vid.pause(); const t = vid.currentTime;
+  const prev = scenes.filter(x => x.e <= t).reduce((m, x) => Math.max(m, x.e), -1);
+  let s = prev >= 0 ? prev : (lastCapture < t ? lastCapture : Math.max(0, t - 10));
+  if(t - s > 60) s = Math.max(0, t - 15);
+  const sc = newScene(s, t, t, $('allKind').value); sc.title = 'Scene at ' + fmt(t);
+  scenes.push(sc); scenes.sort((a,b) => a.shot - b.shot); lastCapture = t; renderScenes(); save();
+  toast('Scene added at ' + fmt(t)); }
+
+document.addEventListener('keydown', e => {
+  if(e.target.closest('input,textarea,select') || e.ctrlKey || e.metaKey || e.altKey || !vid.src) return;
+  const k = e.key.toLowerCase();
+  if(k === 'c'){ e.preventDefault(); addHere(); }
+  else if(k === 'k' || k === ' '){ e.preventDefault(); togglePlay(); }
+  else if(k === 'j') vid.currentTime = Math.max(0, vid.currentTime - 5);
+  else if(k === 'l') vid.currentTime += 5;
+  else if(k === ','){ vid.pause(); vid.currentTime = Math.max(0, vid.currentTime - 1/25); }
+  else if(k === '.'){ vid.pause(); vid.currentTime += 1/25; }
+});
+
+// ---------- scenes ----------
+let nid = Date.now();
+function newScene(s, e, shot, kind){ return {id: 'sc' + (nid++), title: '', s, e, shot, kind: kind || 'shot', text: textIn(s, e)}; }
+
+$('autoBtn').onclick = () => {
+  if(!cues.length) return toast('Load the subtitles first');
+  if(scenes.length && !confirmInline('autoBtn', 'Replace scenes?')) return;
+  const len = Math.max(5, +$('autoLen').value || 40); const out = [];
+  let cur = null;
+  for(let i = 0; i < cues.length; i++){ const c = cues[i];
+    if(!cur){ cur = {s: c.s, e: c.e, n: 1}; continue; }
+    const gap = c.s - cur.e, dur = cur.e - cur.s;
+    if((gap >= 2 && dur >= len*0.6) || dur >= len*1.5 || gap >= 8){ out.push(cur); cur = {s: c.s, e: c.e, n: 1}; }
+    else { cur.e = Math.max(cur.e, c.e); cur.n++; } }
+  if(cur) out.push(cur);
+  scenes = out.map(o => { const sc = newScene(o.s, o.e, (o.s + o.e)/2, $('allKind').value); sc.title = sc.text.split(/(?<=[.!?।])\s/)[0].slice(0, 60); return sc; });
+  renderScenes(); save(); toast(scenes.length + ' scenes made'); };
+
+// tap twice to confirm (the page cannot use confirm())
+const armed = {};
+function confirmInline(id, label){ const b = $(id); if(armed[id]){ clearTimeout(armed[id].t); b.textContent = armed[id].old; delete armed[id]; return true; }
+  armed[id] = {old: b.textContent, t: setTimeout(() => { b.textContent = armed[id].old; delete armed[id]; }, 3000)}; b.textContent = label + ' Tap again'; return false; }
+
+$('clearAll').onclick = () => { if(!scenes.length || !confirmInline('clearAll', 'Clear all?')) return; scenes.forEach(dropMedia); scenes = []; lastCapture = 0; renderScenes(); save(); };
+
+$('aiCopy').onclick = () => {
+  if(!cues.length) return toast('Load the subtitles first');
+  const n = +$('aiCount').value || 12;
+  const lines = cues.map(c => `[${fmt(c.s)}] ${c.text}`).join('\n');
+  const p = `You are helping me make a movie explanation video.\nBelow are the movie's subtitles with times.\nPick the ${n} most important scenes that tell the story from start to end (big moments, twists, ending).\nAnswer ONLY with one line per scene, in story order, in exactly this form:\nSTART --> END | short scene title\nUse times like 0:12:05. Each scene should be 10 to 90 seconds long.\n\nSUBTITLES:\n${lines}`;
+  copy(p, 'Prompt copied. Paste it in any AI.'); };
+$('aiUse').onclick = () => {
+  const re = /((?:\d+:)?\d{1,2}:\d{2}(?:[.,]\d+)?)/g; const out = [];
+  for(const line of $('aiAnswer').value.split('\n')){ const ts = line.match(re); if(!ts || ts.length < 1) continue;
+    const s = parseT(ts[0]), e = ts[1] ? parseT(ts[1]) : s + 20; if(!(e > s)) continue;
+    let title = line.includes('|') ? line.split('|').slice(1).join('|') : line.replace(re, '').replace(/-->|–|-/g, ' ');
+    title = title.replace(/^[\s*\d.)]+/, '').trim();
+    const sc = newScene(s, e, (s+e)/2, $('allKind').value); sc.title = title.slice(0, 80); out.push(sc); }
+  if(!out.length) return toast('No times found in the answer');
+  scenes.forEach(dropMedia); scenes = out; renderScenes(); save(); toast(out.length + ' scenes from AI'); };
+
+function dropMedia(sc){ if(sc.media){ URL.revokeObjectURL(sc.media.url); sc.media = null; } }
+
+function mediaHTML(sc){
+  if(!sc.media) return `<div class="empty-media">No ${kindName(sc.kind)} yet</div>`;
+  const tag = `<span class="tag">${kindName(sc.media.kind).toUpperCase()}</span>`;
+  return `<div class="media">${sc.media.kind === 'clip' ? `<video src="${sc.media.url}" controls muted loop playsinline></video>` : `<img src="${sc.media.url}" alt="">`}${tag}</div>`; }
+function kindName(k){ return k === 'gif' ? 'GIF' : k === 'clip' ? 'clip' : 'screenshot'; }
+
+function renderScenes(){
+  $('sceneCount').textContent = scenes.length ? scenes.length + ' scenes' : '';
+  if(!scenes.length){ $('scenes').innerHTML = `<div class="empty-media">No scenes yet. Tap "Auto pick", ask AI, or play the video and tap "+ Scene here".</div>`; return; }
+  $('scenes').innerHTML = scenes.map((sc, i) => `
+  <article class="scene" data-id="${sc.id}">
+    <div class="shead"><span class="num">${i+1}</span><input data-f="title" value="${esc(sc.title)}" placeholder="Scene title" aria-label="Scene title"></div>
+    ${mediaHTML(sc)}
+    <div class="row">
+      <label>From <input class="t" data-f="s" value="${fmtMs(sc.s)}"></label>
+      <label>To <input class="t" data-f="e" value="${fmtMs(sc.e)}"></label>
+      <label>Picture at <input class="t" data-f="shot" value="${fmtMs(sc.shot)}"></label>
+    </div>
+    <div class="row">
+      <select data-f="kind" aria-label="Kind"><option value="shot"${sc.kind==='shot'?' selected':''}>Screenshot</option><option value="gif"${sc.kind==='gif'?' selected':''}>GIF</option><option value="clip"${sc.kind==='clip'?' selected':''}>Clip</option></select>
+      <button class="sm go" data-a="make">Make</button>
+      <button class="sm" data-a="dl"${sc.media ? '' : ' disabled'}>Download</button>
+      <button class="sm" data-a="play">▶ Watch</button>
+      <button class="sm" data-a="here" title="Set the picture time to where the video is now">Use now</button>
+      <button class="sm" data-a="up" aria-label="Move up">↑</button>
+      <button class="sm" data-a="down" aria-label="Move down">↓</button>
+      <button class="sm" data-a="del" aria-label="Delete scene">✕</button>
+    </div>
+    <textarea data-f="say" rows="2" placeholder="Explain line for this scene (from the AI)" aria-label="Explain line">${esc(sc.say || '')}</textarea>
+    <details><summary>What is said (${sc.text ? sc.text.split(' ').length : 0} words)</summary><p>${esc(sc.text || '(no subtitles in this time)')}</p></details>
+  </article>`).join(''); }
+
+$('scenes').addEventListener('change', e => {
+  const el = e.target, card = el.closest('.scene'); if(!card) return; const sc = scenes.find(x => x.id === card.dataset.id); if(!sc) return;
+  const f = el.dataset.f;
+  if(f === 'title') sc.title = el.value;
+  else if(f === 'say') sc.say = el.value;
+  else if(f === 'kind') sc.kind = el.value;
+  else if(f){ const t = parseT(el.value); if(isNaN(t)){ el.value = fmtMs(sc[f]); return toast('Write time like 1:23 or 0:01:23'); }
+    sc[f] = t; if(f !== 'shot'){ sc.text = textIn(sc.s, sc.e); if(sc.shot < sc.s || sc.shot > sc.e) sc.shot = (sc.s+sc.e)/2; renderScenes(); } }
+  save(); });
+$('scenes').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-a]'); if(!b) return; const card = b.closest('.scene'); const i = scenes.findIndex(x => x.id === card.dataset.id); const sc = scenes[i];
+  const a = b.dataset.a;
+  if(a === 'del'){ dropMedia(sc); scenes.splice(i,1); renderScenes(); save(); }
+  else if(a === 'up' && i > 0){ [scenes[i-1], scenes[i]] = [scenes[i], scenes[i-1]]; renderScenes(); save(); }
+  else if(a === 'down' && i < scenes.length-1){ [scenes[i+1], scenes[i]] = [scenes[i], scenes[i+1]]; renderScenes(); save(); }
+  else if(a === 'play'){ if(!vid.src) return toast('Open the video first'); vid.currentTime = sc.s; vid.play().catch(()=>{}); vid.scrollIntoView({block:'center'}); }
+  else if(a === 'here'){ if(!vid.src) return toast('Open the video first'); sc.shot = vid.currentTime; if(sc.shot < sc.s) sc.s = sc.shot; if(sc.shot > sc.e) sc.e = sc.shot; sc.text = textIn(sc.s, sc.e); renderScenes(); save(); toast('Picture time set to ' + fmt(sc.shot)); }
+  else if(a === 'make'){ if(busy) return toast('Wait, still working'); busy = true; await makeOne(sc, i); busy = false; renderScenes(); }
+  else if(a === 'dl') saveFile(fileName(sc, i), sc.media.blob);
+});
+
+// ---------- making media ----------
+function seek(t){ return new Promise(res => { const done = () => { vid.removeEventListener('seeked', done); clearTimeout(to); res(); };
+  const to = setTimeout(done, 4000); vid.addEventListener('seeked', done); vid.currentTime = Math.min(Math.max(0, t), (vid.duration || 1e9) - 0.05); }); }
+function sizeFor(maxW){ const w = vid.videoWidth, h = vid.videoHeight; const k = Math.min(1, maxW / w); return [Math.round(w*k/2)*2, Math.round(h*k/2)*2]; }
+function canvasBlob(c, type, q){ return new Promise(r => c.toBlob(r, type, q)); }
+
+async function makeOne(sc, i){
+  if(!vid.src) { toast('Open the video first'); return false; }
+  if(!vid.videoWidth){ await new Promise(r => vid.addEventListener('loadedmetadata', r, {once:true})); }
+  const card = $('scenes').querySelector(`[data-id="${sc.id}"]`); card?.classList.add('busy');
+  const info = card?.querySelector('.empty-media, .media'); if(info) info.outerHTML = `<div class="empty-media">Making ${kindName(sc.kind)}…</div>`;
+  vid.pause();
+  try{
+    let blob, ext;
+    if(sc.kind === 'shot'){ [blob, ext] = [await shot(sc.shot), 'jpg']; }
+    else if(sc.kind === 'gif'){ [blob, ext] = [await gif(sc.shot, +$('mLen').value || 3), 'gif']; }
+    else { const r = await clip(sc.shot, +$('mLen').value || 4); blob = r.blob; ext = r.ext; }
+    dropMedia(sc); sc.media = {blob, ext, kind: sc.kind, url: URL.createObjectURL(blob)};
+    return true;
+  } catch(err){ console.error(err); toast('Could not make it: ' + (err.message || err)); return false; }
+  finally { card?.classList.remove('busy'); } }
+
+async function shot(t){ await seek(t); const [w,h] = sizeFor(1280); const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(vid, 0, 0, w, h); return canvasBlob(c, 'image/jpeg', .9); }
+
+async function gif(t, len){
+  len = Math.min(len, 6); const fps = 8, n = Math.max(2, Math.round(len*fps)); const [w,h] = sizeFor(400);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', {willReadFrequently:true});
+  const frames = [];
+  for(let k = 0; k < n; k++){ await seek(t + k/fps); g.drawImage(vid, 0, 0, w, h); frames.push(g.getImageData(0,0,w,h).data); }
+  await new Promise(r => setTimeout(r));
+  return new Blob([encodeGIF(frames, w, h, Math.round(100/fps))], {type:'image/gif'}); }
+
+function pickMime(){ const list = ['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+  for(const m of list) if(window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m; return ''; }
+
+async function clip(t, len){
+  len = Math.min(Math.max(1, len), 15); const mime = pickMime(); if(!mime) throw new Error('this browser cannot record video');
+  const [w,h] = sizeFor(1280); const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  await seek(t); g.drawImage(vid, 0, 0, w, h);
+  const stream = c.captureStream(30);
+  const sound = $('withSound').checked;
+  if(sound){ try{ const vs = vid.captureStream ? vid.captureStream() : vid.mozCaptureStream?.(); vs?.getAudioTracks().forEach(tr => stream.addTrack(tr)); }catch(e){} }
+  const rec = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: 5e6}); const parts = [];
+  rec.ondataavailable = e => e.data.size && parts.push(e.data);
+  const stopped = new Promise(r => rec.onstop = r);
+  const end = t + len; let raf;
+  const draw = () => { g.drawImage(vid, 0, 0, w, h); if(vid.currentTime >= end || vid.ended){ vid.pause(); if(rec.state !== 'inactive') rec.stop(); return; } raf = requestAnimationFrame(draw); };
+  const wasMuted = vid.muted; if(sound) vid.muted = false;
+  rec.start(250);
+  try { await vid.play(); } catch(e){ rec.stop(); throw new Error('the video would not play'); }
+  draw();
+  const guard = setTimeout(() => { if(rec.state !== 'inactive'){ vid.pause(); rec.stop(); } }, (len + 5) * 1000);
+  await stopped; clearTimeout(guard); cancelAnimationFrame(raf); vid.muted = wasMuted; stream.getTracks().forEach(tr => tr.stop());
+  return {blob: new Blob(parts, {type: mime.split(';')[0]}), ext: mime.includes('mp4') ? 'mp4' : 'webm'}; }
+
+$('makeAll').onclick = async () => {
+  if(!scenes.length) return toast('Add scenes first'); if(!vid.src) return toast('Open the video first'); if(busy) return;
+  busy = true; const kind = $('allKind').value; const p = $('prog'); p.hidden = false; let ok = 0;
+  for(let i = 0; i < scenes.length; i++){ scenes[i].kind = kind; $('allInfo').textContent = `Making ${i+1} of ${scenes.length}…`;
+    p.firstElementChild.style.width = (i / scenes.length * 100) + '%';
+    if(await makeOne(scenes[i], i)) ok++;
+    const card = $('scenes').querySelector(`[data-id="${scenes[i].id}"]`);
+    if(card){ const m = card.querySelector('.empty-media, .media'); if(m) m.outerHTML = mediaHTML(scenes[i]); card.querySelector('[data-a=dl]').disabled = !scenes[i].media; card.querySelector('[data-f=kind]').value = kind; } }
+  p.firstElementChild.style.width = '100%'; setTimeout(() => p.hidden = true, 800);
+  $('allInfo').textContent = `Done: ${ok} of ${scenes.length} made.`; busy = false; save(); };
+
+// ---------- GIF encoder (no library) ----------
+function encodeGIF(frames, w, h, delay){
+  // palette: most common colours (5 bits per channel) over all frames
+  const hist = new Uint32Array(32768), sr = new Float64Array(32768), sg = new Float64Array(32768), sb = new Float64Array(32768);
+  const step = Math.max(1, Math.floor(frames.length * w * h / 400000));
+  for(const d of frames) for(let p = 0; p < d.length; p += 4*step){ const k = (d[p]>>3)<<10 | (d[p+1]>>3)<<5 | d[p+2]>>3; hist[k]++; sr[k]+=d[p]; sg[k]+=d[p+1]; sb[k]+=d[p+2]; }
+  const keys = []; for(let k = 0; k < 32768; k++) if(hist[k]) keys.push(k);
+  keys.sort((a,b) => hist[b] - hist[a]);
+  // spread picks so similar shades do not use up the palette
+  const pal = []; const minD = keys.length > 2000 ? 90 : 0;
+  for(const k of keys){ if(pal.length >= 256) break; const r = sr[k]/hist[k], g = sg[k]/hist[k], b = sb[k]/hist[k];
+    if(minD && pal.some(c => (c[0]-r)**2 + (c[1]-g)**2 + (c[2]-b)**2 < minD)) continue; pal.push([r,g,b]); }
+  for(const k of keys){ if(pal.length >= 256) break; pal.push([sr[k]/hist[k], sg[k]/hist[k], sb[k]/hist[k]]); }
+  while(pal.length < 256) pal.push([0,0,0]);
+  const map = new Int16Array(32768).fill(-1);
+  const nearest = k => { const r = (k>>10)*8+4, g = (k>>5&31)*8+4, b = (k&31)*8+4; let best = 0, bd = 1e9;
+    for(let i = 0; i < 256; i++){ const c = pal[i], dd = (c[0]-r)**2 + (c[1]-g)**2 + (c[2]-b)**2; if(dd < bd){ bd = dd; best = i; } } return best; };
+  const out = []; const push = (...a) => { for(const x of a) out.push(x); }; const u16 = v => push(v & 255, v >> 8);
+  push(71,73,70,56,57,97); u16(w); u16(h); push(0xF7, 0, 0);
+  for(const c of pal) push(Math.round(c[0]) & 255, Math.round(c[1]) & 255, Math.round(c[2]) & 255);
+  push(0x21,0xFF,11, 78,69,84,83,67,65,80,69,50,46,48, 3,1,0,0,0);
+  const idx = new Uint8Array(w*h);
+  for(const d of frames){
+    for(let p = 0, q = 0; q < idx.length; p += 4, q++){ const k = (d[p]>>3)<<10 | (d[p+1]>>3)<<5 | d[p+2]>>3; let v = map[k]; if(v < 0) v = map[k] = nearest(k); idx[q] = v; }
+    push(0x21,0xF9,4,0); u16(delay); push(0,0);
+    push(0x2C); u16(0); u16(0); u16(w); u16(h); push(0);
+    push(8); const data = lzw(idx, 8);
+    for(let i = 0; i < data.length; i += 255){ const n = Math.min(255, data.length - i); out.push(n); for(let j = 0; j < n; j++) out.push(data[i+j]); }
+    push(0); }
+  push(0x3B); return new Uint8Array(out); }
+function lzw(ix, min){
+  const out = []; let cur = 0, bits = 0;
+  const emit = (code, size) => { cur |= code << bits; bits += size; while(bits >= 8){ out.push(cur & 255); cur >>>= 8; bits -= 8; } };
+  const clear = 1 << min, eoi = clear + 1; let size = min + 1, next = eoi + 1; const dict = new Map();
+  emit(clear, size); let pre = ix[0];
+  for(let i = 1; i < ix.length; i++){ const k = ix[i], key = pre << 8 | k, v = dict.get(key);
+    if(v !== undefined){ pre = v; continue; }
+    emit(pre, size);
+    if(next === 4096){ emit(clear, size); next = eoi + 1; size = min + 1; dict.clear(); }
+    else { if(next >= 1 << size) size++; dict.set(key, next++); }
+    pre = k; }
+  emit(pre, size); emit(eoi, size); if(bits > 0) out.push(cur & 255); return out; }
+
+// ---------- zip (store only) ----------
+const crcT = (() => { const t = new Uint32Array(256); for(let n = 0; n < 256; n++){ let c = n; for(let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8){ let c = ~0; for(let i = 0; i < u8.length; i++) c = crcT[(c ^ u8[i]) & 255] ^ (c >>> 8); return ~c >>> 0; }
+async function makeZip(files){
+  const enc = new TextEncoder(); const parts = [], central = []; let off = 0;
+  for(const f of files){ const data = f.data instanceof Blob ? new Uint8Array(await f.data.arrayBuffer()) : enc.encode(f.data);
+    const name = enc.encode(f.name), crc = crc32(data);
+    const hdr = new DataView(new ArrayBuffer(30)); hdr.setUint32(0,0x04034b50,true); hdr.setUint16(4,20,true); hdr.setUint16(8,0,true); hdr.setUint32(14,crc,true); hdr.setUint32(18,data.length,true); hdr.setUint32(22,data.length,true); hdr.setUint16(26,name.length,true);
+    parts.push(hdr, name, data);
+    const ch = new DataView(new ArrayBuffer(46)); ch.setUint32(0,0x02014b50,true); ch.setUint16(4,20,true); ch.setUint16(6,20,true); ch.setUint32(16,crc,true); ch.setUint32(20,data.length,true); ch.setUint32(24,data.length,true); ch.setUint16(28,name.length,true); ch.setUint32(42,off,true);
+    central.push(ch, name); off += 30 + name.length + data.length; }
+  const cs = central.reduce((a,x) => a + x.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22)); end.setUint32(0,0x06054b50,true); end.setUint16(8,files.length,true); end.setUint16(10,files.length,true); end.setUint32(12,cs,true); end.setUint32(16,off,true);
+  return new Blob([...parts, ...central, end], {type:'application/zip'}); }
+
+function slug(s){ return (s || '').toLowerCase().replace(/[^a-z0-9\u0900-\u097f]+/g,'-').replace(/^-|-$/g,'').slice(0,40); }
+function fileName(sc, i){ return String(i+1).padStart(2,'0') + '-' + (slug(sc.title) || fmt(sc.shot).replace(/:/g,'-')) + '.' + sc.media.ext; }
+
+$('zipAll').onclick = async () => {
+  if(!scenes.length) return toast('No scenes yet');
+  $('allInfo').textContent = 'Packing zip…';
+  const files = []; scenes.forEach((sc, i) => { if(sc.media) files.push({name: 'media/' + fileName(sc, i), data: sc.media.blob}); });
+  files.push({name: 'scenes.json', data: JSON.stringify(scenes.map((sc,i) => ({n: i+1, title: sc.title, from: fmt(sc.s), to: fmt(sc.e), picture: fmtMs(sc.shot), file: sc.media ? 'media/' + fileName(sc, i) : null, said: sc.text})), null, 2)});
+  files.push({name: 'explain-prompt.txt', data: explainPrompt()});
+  const z = await makeZip(files); $('allInfo').textContent = '';
+  saveFile((slug($('pMovie').value || videoName.replace(/\.[^.]+$/, '')) || 'movie') + '-scenes.zip', z); };
+
+async function saveFile(name, blob){
+  if(!downloads){ try{ downloads = await window.claude?.use?.('downloads'); }catch(e){} }
+  if(downloads){ try{ await downloads.save({filename: name, data: blob}); toast('Saved ' + name); return; }
+    catch(e){ if(e?.code === 'declined') return; if(e?.code !== 'unavailable' && e?.code !== 'host_unavailable') { toast('Could not save: ' + (e?.message || e?.code)); return; } } }
+  // outside Claude: a normal download link
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
+
+// ---------- explain prompt ----------
+function explainPrompt(){
+  const lang = $('pLang').value, tone = {fun:'fun, simple and exciting, like a friendly YouTuber', drama:'dramatic and gripping, like a storyteller building suspense', kids:'very simple and gentle, for children'}[$('pTone').value];
+  const movie = $('pMovie').value.trim();
+  const body = scenes.map((sc, i) => `Scene ${i+1} (${fmt(sc.s)} to ${fmt(sc.e)}, about ${Math.max(3, Math.round(sc.e - sc.s))} s)${sc.title ? ': ' + sc.title : ''}\nWhat is said: ${sc.text || '(no dialogue)'}`).join('\n\n');
+  return `You are writing the voiceover for a YouTube movie explanation video${movie ? ' about "' + movie + '"' : ''}.\nWrite in ${lang}. Tone: ${tone}.\nFor each scene below, write the explain lines the narrator will speak while that scene is on screen. Tell what happens and why it matters, in your own words. Do not copy the dialogue.\nKeep each scene's text short enough to speak in about the scene's length (roughly 2.5 words per second).\nStart with one hook line before Scene 1, labelled "Intro:". End with one line labelled "Outro:".\nAnswer ONLY in this form, one block per scene:\nScene 1: ...\nScene 2: ...\n\n${body}`; }
+$('pCopy').onclick = () => { if(!scenes.length) return toast('Add scenes first'); const p = explainPrompt(); $('pPreview').textContent = p; $('pPreview').hidden = false; copy(p, 'Explain prompt copied'); };
+
+async function copy(text, msg){ try{ await navigator.clipboard.writeText(text); toast(msg); }
+  catch(e){ $('pPreview').textContent = text; $('pPreview').hidden = false; $('pPreview').scrollIntoView({block:'center'}); toast('Copy blocked. Select the text in the box and copy it.'); } }
+
+// ---------- explain text paste-back ----------
+$('sayUse').onclick = () => {
+  const re = /^[\s*#_]*(intro|outro|scene\s*(\d+))[\s*_]*[:\-–.]\s*/i;
+  let key = null, got = {}, n = 0;
+  for(const line of $('sayPaste').value.split('\n')){
+    const m = line.match(re);
+    if(m){ key = m[2] ? +m[2] : m[1].toLowerCase(); got[key] = line.slice(m[0].length).trim(); n++; }
+    else if(key !== null && line.trim()) got[key] += ' ' + line.trim(); }
+  if(!n) return toast('No "Scene 1:" lines found');
+  if(got.intro != null) intro = got.intro; if(got.outro != null) outro = got.outro;
+  let used = 0; scenes.forEach((sc, i) => { if(got[i+1] != null){ sc.say = got[i+1].replace(/\*\*/g, ''); used++; } });
+  $('sayInfo').textContent = `${used} scenes got text` + (got.intro != null ? ', plus intro' : '') + (got.outro != null ? ' and outro' : '') + '.';
+  renderScenes(); save(); drawStill(); };
+
+// ---------- video maker (canvas) ----------
+const W = 1280, H = 720, cv = $('cv'), cx = cv.getContext('2d');
+const RED = '#e0383c', YEL = '#ffde59';
+const wordsOf = t => (t || '').trim().split(/\s+/).filter(Boolean);
+const movieName = () => $('pMovie').value.trim() || (videoName ? videoName.replace(/\.[^.]+$/, '').replace(/[._]+/g, ' ') : 'This movie');
+const channel = () => $('vChannel').value.trim() || 'My Channel';
+
+function chunks(text, dur){
+  const w = wordsOf(text); if(!w.length) return [];
+  const out = []; for(let i = 0; i < w.length; i += 7) out.push(w.slice(i, i + 7));
+  const per = dur / w.length; let t = 0;
+  return out.map(c => { const o = {w: c, t0: t, t1: t + c.length * per}; t = o.t1; return o; }); }
+function segments(){
+  const S = [];
+  const add = (type, sc, text, dur, i) => S.push({type, sc, i, text, dur, ch: chunks(text, dur * 0.95)});
+  add('intro', null, intro, Math.max(4, wordsOf(intro).length / 2.5 + 1));
+  scenes.forEach((sc, i) => { const n = wordsOf(sc.say).length;
+    add('scene', sc, sc.say || '', n ? Math.max(3, n / 2.5 + .6) : Math.min(6, Math.max(3, sc.e - sc.s)), i); });
+  add('outro', null, outro, Math.max(4.5, wordsOf(outro).length / 2.5 + 1.5));
+  let t = 0; for(const g of S){ g.at = t; t += g.dur; } S.total = t; return S; }
+
+// drawing helpers
+const ease = x => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
+function cover(src, x, y, w, h, z){
+  const sw = src.videoWidth || src.naturalWidth, sh = src.videoHeight || src.naturalHeight;
+  cx.save(); cx.beginPath(); cx.rect(x, y, w, h); cx.clip();
+  if(!sw){ const g = cx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#0d1b3d'); g.addColorStop(.6, '#5a2a6b'); g.addColorStop(1, '#e8743b'); cx.fillStyle = g; cx.fillRect(x, y, w, h); }
+  else { const k = Math.max(w / sw, h / sh) * (z || 1), dw = sw * k, dh = sh * k; cx.drawImage(src, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh); }
+  cx.restore(); }
+function wrapWords(words, font, maxW){
+  cx.font = font; const lines = []; let cur = [], wid = 0; const sp = cx.measureText(' ').width;
+  for(const w of words){ const ww = cx.measureText(w).width; if(cur.length && wid + sp + ww > maxW){ lines.push(cur); cur = [], wid = 0; } wid += (cur.length ? sp : 0) + ww; cur.push(w); }
+  if(cur.length) lines.push(cur); return lines; }
+function textBlock(text, font, x, y, maxW, lh, color, align){
+  const lines = wrapWords(wordsOf(text), font, maxW); cx.fillStyle = color; cx.textAlign = align || 'left';
+  lines.forEach((l, i) => cx.fillText(l.join(' '), x, y + i * lh)); cx.textAlign = 'left'; return lines.length; }
+function curChunk(g, t){ return g.ch.find(c => t < c.t1) || g.ch[g.ch.length - 1]; }
+const isKey = w => /^\*.*\*$/.test(w) || (w.replace(/[^A-Za-z]/g, '').length > 1 && w === w.toUpperCase() && /[A-Z]/.test(w));
+const clean = w => w.replace(/^\*|\*(?=[^*]*$)/g, '');
+function subscribe(x, y, t, sc){
+  const show = ease(t / .35) * (1 - ease((t - 3.2) / .35)); if(show <= 0) return;
+  const tapped = t > 1.4;
+  cx.save(); cx.translate(x, y); cx.scale(show * (sc || 1), show * (sc || 1));
+  cx.font = '800 26px Inter'; const name = channel(); const nw = cx.measureText(name).width;
+  const bw = cx.measureText(tapped ? 'SUBSCRIBED' : 'SUBSCRIBE').width + 36, w = 64 + nw + 16 + bw + 10;
+  cx.fillStyle = '#fff'; cx.beginPath(); cx.roundRect(-w, -32, w, 64, 32); cx.fill();
+  cx.fillStyle = RED; cx.beginPath(); cx.arc(-w + 32, 0, 24, 0, 7); cx.fill();
+  cx.fillStyle = '#fff'; cx.beginPath(); cx.moveTo(-w + 26, -11); cx.lineTo(-w + 26, 11); cx.lineTo(-w + 43, 0); cx.fill();
+  cx.fillStyle = '#111'; cx.textBaseline = 'middle'; cx.fillText(name, -w + 64, 1);
+  cx.fillStyle = tapped ? '#777' : RED; cx.beginPath(); cx.roundRect(-bw - 10, -22, bw, 44, 22); cx.fill();
+  cx.fillStyle = '#fff'; cx.fillText(tapped ? 'SUBSCRIBED' : 'SUBSCRIBE', -bw + 8, 1); cx.textBaseline = 'alphabetic';
+  if(t > .8 && t < 2.2){ const k = t < 1.4 ? ease((t - .8) / .5) : 1; cx.font = '54px serif'; cx.fillText('👆', -bw / 2 - 30 + (1 - k) * 60, 50 + (1 - k) * 60 + (t > 1.3 && t < 1.5 ? 6 : 0)); }
+  cx.restore(); }
+
+// sources: the movie itself when it is open, else the made screenshot
+const imgCache = new Map();
+function srcFor(g){
+  if(vid.src && vid.videoWidth) return vid;
+  const m = g.sc?.media; if(m && m.kind === 'shot'){ let im = imgCache.get(m.url); if(!im){ im = new Image(); im.src = m.url; imgCache.set(m.url, im); } return im; }
+  return {}; }
+async function prepare(g){
+  if(!g.sc) return;
+  if(vid.src && vid.videoWidth){ await seek(g.sc.kind === 'shot' ? g.sc.shot : Math.max(g.sc.s, g.sc.shot - 1)); if(g.sc.kind !== 'shot') await vid.play().catch(() => {}); }
+  else { const im = srcFor(g); if(im.decode) await im.decode().catch(() => {}); } }
+
+// ---- styles ----
+function drawCard(style, g, t, S){
+  const bg = {cinema: '#000', split: '#22101a', comic: '#ffd23f', news: '#111'}[style];
+  cx.fillStyle = bg; cx.fillRect(0, 0, W, H);
+  if(style === 'comic') dots();
+  const dark = style !== 'comic', ink = dark ? '#fff' : '#111';
+  const titleFont = style === 'comic' ? '400 96px Bangers' : '400 96px Anton';
+  const k = ease(t / .6);
+  cx.save(); cx.globalAlpha = k; cx.translate(0, (1 - k) * 40);
+  if(g.type === 'intro'){
+    const lines = textBlock(movieName().toUpperCase(), titleFont, W / 2, 250, 1100, 100, ink, 'center');
+    cx.font = style === 'comic' ? '400 64px Bangers' : '400 64px Anton'; cx.fillStyle = RED; cx.textAlign = 'center'; cx.fillText('EXPLAINED', W / 2, 250 + lines * 100 + 10); cx.textAlign = 'left';
+  } else {
+    textBlock('THANKS FOR WATCHING!', titleFont, W / 2, 270, 1100, 100, ink, 'center');
+  }
+  cx.restore();
+  const c = curChunk(g, t);
+  if(c) textBlock(c.w.map(clean).join(' '), '600 38px Inter', W / 2, 560, 1000, 48, dark ? '#e8dcdf' : '#222', 'center');
+  if($('vSub').checked) subscribe(W - 40, 80, g.type === 'intro' ? t - .8 : t - .5, 1);
+  bar(S, g, t); }
+function bar(S, g, t){ cx.fillStyle = RED; cx.fillRect(0, H - 6, W * (g.at + t) / S.total, 6); }
+let dotPat;
+function dots(){ if(!dotPat){ const c = document.createElement('canvas'); c.width = c.height = 28; const d = c.getContext('2d'); d.fillStyle = 'rgba(0,0,0,.13)'; d.beginPath(); d.arc(14, 14, 6, 0, 7); d.fill(); dotPat = cx.createPattern(c, 'repeat'); }
+  cx.fillStyle = dotPat; cx.fillRect(0, 0, W, H); }
+
+function cinema(g, t, S){
+  const z = 1 + .1 * t / g.dur; cover(srcFor(g), 0, 0, W, H, z);
+  cx.fillStyle = '#000'; cx.fillRect(0, 0, W, 80); cx.fillRect(0, H - 80, W, 80);
+  cx.font = '400 32px Anton'; let x = 36; const parts = [['MOVIE ', '#fff'], ['EXPLAINED', RED], [' · ' + movieName().toUpperCase(), '#fff']];
+  for(const [s, c] of parts){ cx.fillStyle = c; cx.fillText(s, x, 52); x += cx.measureText(s).width; }
+  const c = curChunk(g, t);
+  if(c){ const font = '800 50px Inter'; const lines = wrapWords(c.w, font, 1100); const lit = Math.floor((t - c.t0) / (c.t1 - c.t0) * c.w.length * 1.15) + 1;
+    let idx = 0; const sp = cx.measureText(' ').width; cx.shadowColor = '#000'; cx.shadowBlur = 14;
+    lines.forEach((l, li) => { const lw = l.reduce((a, w) => a + cx.measureText(w).width, 0) + sp * (l.length - 1); let lx = (W - lw) / 2; const ly = H - 110 - (lines.length - 1 - li) * 62;
+      for(const w of l){ const on = idx < lit; cx.fillStyle = on ? (isKey(w) ? YEL : '#fff') : 'rgba(255,255,255,.4)'; const cw = clean(w); cx.fillText(cw, lx, ly); lx += cx.measureText(w).width + sp; idx++; } });
+    cx.shadowBlur = 0; }
+  if(g.i === 0 && $('vSub').checked) subscribe(W - 36, 140, t - 1, .9);
+  bar(S, g, t); }
+
+function split(g, t, S){
+  const bg = cx.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#1a0f14'); bg.addColorStop(1, '#2b0f19'); cx.fillStyle = bg; cx.fillRect(0, 0, W, H);
+  cx.save(); cx.shadowColor = 'rgba(0,0,0,.7)'; cx.shadowBlur = 40; cx.shadowOffsetY = 16; cx.fillStyle = '#000'; cx.beginPath(); cx.roundRect(44, 50, 740, 620, 26); cx.fill(); cx.restore();
+  cx.save(); cx.beginPath(); cx.roundRect(44, 50, 740, 620, 26); cx.clip(); cover(srcFor(g), 44, 50, 740, 620, 1 + .06 * t / g.dur); cx.restore();
+  cx.strokeStyle = 'rgba(255,255,255,.15)'; cx.lineWidth = 4; cx.beginPath(); cx.roundRect(44, 50, 740, 620, 26); cx.stroke();
+  const x = 830, k = ease(t / .5);
+  cx.save(); cx.globalAlpha = k; cx.translate((1 - k) * 40, 0);
+  cx.font = '400 150px Anton'; cx.fillStyle = RED; cx.fillText(String(g.i + 1).padStart(2, '0'), x, 200);
+  const tl = textBlock((g.sc.title || 'Scene ' + (g.i + 1)).toUpperCase(), '400 46px Anton', x, 262, 410, 50, '#fff');
+  cx.restore();
+  const say = wordsOf(g.text).map(clean).join(' '); const shown = say.slice(0, Math.ceil(say.length * Math.min(1, t / (g.dur * .8))));
+  const lines = wrapWords(wordsOf(shown), '600 27px Inter', 410).slice(0, 8);
+  cx.fillStyle = '#e8dcdf'; lines.forEach((l, i) => cx.fillText(l.join(' '), x, 262 + tl * 50 + 30 + i * 38));
+  if(shown.length < say.length && Math.floor(t * 3) % 2 === 0){ const last = lines[lines.length - 1] || []; cx.fillRect(x + cx.measureText(last.join(' ')).width + 4, 262 + tl * 50 + 4 + (lines.length - 1) * 38, 3, 32); }
+  const n = scenes.length; for(let i = 0; i < Math.min(n, 14); i++){ cx.fillStyle = i <= g.i ? RED : 'rgba(255,255,255,.2)'; cx.beginPath(); cx.arc(x + 12 + i * 28, 612, 9, 0, 7); cx.fill(); }
+  cx.font = '700 22px Inter'; cx.fillStyle = '#b9aab0'; cx.fillText(fmt(g.sc.s) + ' – ' + fmt(g.sc.e), x, 660);
+  bar(S, g, t); }
+
+function comic(g, t, S){
+  cx.fillStyle = '#ffd23f'; cx.fillRect(0, 0, W, H); dots();
+  cx.save(); cx.translate(470, 330); cx.rotate(-.045);
+  cx.fillStyle = '#111'; cx.fillRect(-395 + 18, -265 + 18, 790, 530);
+  cx.fillStyle = '#fff'; cx.fillRect(-395, -265, 790, 530); cover(srcFor(g), -381, -251, 762, 502, 1 + .06 * t / g.dur);
+  cx.strokeStyle = '#111'; cx.lineWidth = 6; cx.strokeRect(-395, -265, 790, 530); cx.restore();
+  cx.save(); cx.translate(70, 48); cx.rotate(-.07); cx.fillStyle = '#111'; cx.font = '400 40px Bangers'; const lab = 'SCENE ' + (g.i + 1); const lw = cx.measureText(lab).width;
+  cx.fillRect(-14, -36, lw + 28, 50); cx.fillStyle = '#ffd23f'; cx.fillText(lab, 0, 4); cx.restore();
+  const c = curChunk(g, t);
+  if(c){ const p = ease((t - c.t0) / .25), s = p < 1 ? p * 1.08 : 1;
+    const lines = wrapWords(c.w.map(clean).map(w => w.toUpperCase()), '400 44px Bangers', 290); const h = lines.length * 48 + 44;
+    cx.save(); cx.translate(895, 70); cx.scale(s, s);
+    cx.fillStyle = '#fff'; cx.strokeStyle = '#111'; cx.lineWidth = 6; cx.beginPath(); cx.roundRect(0, 0, 345, h, 34); cx.fill(); cx.stroke();
+    cx.beginPath(); cx.moveTo(4, h - 50); cx.lineTo(-40, h - 20); cx.lineTo(10, h - 22); cx.closePath(); cx.fill(); cx.stroke();
+    cx.fillStyle = '#fff'; cx.fillRect(5, h - 52, 12, 34);
+    cx.fillStyle = '#111'; cx.font = '400 44px Bangers'; lines.forEach((l, i) => cx.fillText(l.join(' '), 26, 62 + i * 48)); cx.restore(); }
+  if(/!/.test(g.text) && t > g.dur * .4){ const p = ease((t - g.dur * .4) / .25);
+    cx.save(); cx.translate(1060, 640); cx.rotate(-.14); cx.scale(p * (p < 1 ? 1.3 : 1), p * (p < 1 ? 1.3 : 1)); cx.font = '400 104px Bangers'; cx.textAlign = 'center';
+    cx.lineWidth = 12; cx.strokeStyle = '#111'; cx.strokeText('TWIST!', 0, 0); cx.fillStyle = RED; cx.fillText('TWIST!', 0, 0); cx.restore(); cx.textAlign = 'left'; }
+  bar(S, g, t); }
+
+function news(g, t, S){
+  cover(srcFor(g), 0, 0, W, H, 1 + .08 * t / g.dur);
+  cx.shadowColor = '#000'; cx.shadowBlur = 10;
+  if(Math.floor(t * 2) % 2 === 0){ cx.fillStyle = RED; cx.beginPath(); cx.arc(52, 50, 12, 0, 7); cx.fill(); }
+  cx.font = '800 28px Inter'; cx.fillStyle = '#fff'; cx.fillText('EXPLAINING', 76, 60); cx.shadowBlur = 0;
+  cx.font = '400 34px Anton'; const cw = cx.measureText(channel().toUpperCase()).width; cx.fillStyle = 'rgba(0,0,0,.6)'; cx.beginPath(); cx.roundRect(W - cw - 72, 22, cw + 36, 54, 8); cx.fill();
+  cx.fillStyle = '#fff'; cx.fillText(channel().toUpperCase(), W - cw - 54, 62);
+  const off = (1 - ease(t / .45)) * -W;
+  cx.save(); cx.translate(off, 0);
+  cx.font = '400 32px Anton'; const lab = 'SCENE ' + (g.i + 1) + (g.sc.title ? ' · ' + g.sc.title.toUpperCase() : ''); const lw = Math.min(1100, cx.measureText(lab).width);
+  cx.fillStyle = RED; cx.fillRect(40, H - 196, lw + 32, 50); cx.fillStyle = '#fff'; cx.fillText(lab, 56, H - 158, 1100);
+  const c = curChunk(g, t); const cap = c ? c.w.map(clean).join(' ') : (g.sc.title || '');
+  let fs = 40; cx.font = `800 ${fs}px Inter`; while(cx.measureText(cap).width > W - 120 && fs > 24){ fs -= 2; cx.font = `800 ${fs}px Inter`; }
+  cx.fillStyle = '#fff'; cx.fillRect(40, H - 146, W - 80, 66); cx.fillStyle = '#111'; cx.fillText(cap, 60, H - 100);
+  cx.restore();
+  cx.fillStyle = '#111'; cx.fillRect(0, H - 60, W, 54); cx.fillStyle = YEL; cx.fillRect(0, H - 60, 104, 54);
+  cx.fillStyle = '#111'; cx.font = '800 26px Inter'; cx.fillText('NEXT', 20, H - 24);
+  const nxt = scenes.slice(g.i + 1, g.i + 4).map((s, k) => 'Scene ' + (g.i + 2 + k) + ': ' + (s.title || '')).join('   ·   ') || "Don't miss the ending!";
+  cx.save(); cx.beginPath(); cx.rect(104, H - 60, W - 104, 54); cx.clip(); cx.fillStyle = '#fff'; cx.font = '700 24px Inter';
+  const tw = cx.measureText(nxt).width; cx.fillText(nxt, W - ((t * 140) % (tw + W - 104)), H - 24); cx.restore();
+  bar(S, g, t); }
+
+const STYLES = {cinema, split, comic, news};
+function drawSeg(g, t, S){ cx.textBaseline = 'alphabetic'; cx.textAlign = 'left'; const st = $('vStyle').value;
+  if(g.type === 'scene') STYLES[st](g, t, S); else drawCard(st, g, t, S); }
+let fontsOk;
+const fontsReady = () => fontsOk ||= Promise.all(['400 40px Anton', '400 40px Bangers', '800 40px Inter', '600 40px Inter'].map(f => document.fonts.load(f).catch(() => {})));
+async function drawStill(){ await fontsReady(); if(player) return; const S = segments(); const g = S[1] || S[0]; drawSeg(g, Math.min(g.dur * .6, 2.5), S); }
+$('vStyle').onchange = () => { save(); drawStill(); };
+$('vChannel').onchange = () => { save(); drawStill(); };
+$('vSub').onchange = drawStill;
+
+let player = null;
+async function run(record){
+  if(player) return; if(!scenes.length) return toast('Add scenes first');
+  await fontsReady(); const S = segments(); player = {stop: false};
+  let rec, parts = [], mime;
+  if(record){ mime = pickMime(); if(!mime){ player = null; return toast('This browser cannot record video'); }
+    rec = new MediaRecorder(cv.captureStream(30), {mimeType: mime, videoBitsPerSecond: 6e6}); rec.ondataavailable = e => e.data.size && parts.push(e.data); rec.start(500); }
+  const p = $('vProg'); p.hidden = false;
+  for(let i = 0; i < S.length && !player.stop; i++){
+    const g = S[i];
+    if(rec && rec.state === 'recording') rec.pause();
+    $('vInfo').textContent = (record ? 'Recording ' : 'Playing ') + (i + 1) + ' of ' + S.length + (record ? '. Keep this screen open.' : '');
+    await prepare(g);
+    if(rec && rec.state === 'paused') rec.resume();
+    const t0 = performance.now();
+    await new Promise(res => { const tick = () => { if(player.stop) return res(); const t = (performance.now() - t0) / 1000;
+      drawSeg(g, Math.min(t, g.dur), S); p.firstElementChild.style.width = ((g.at + Math.min(t, g.dur)) / S.total * 100) + '%';
+      if(t >= g.dur) return res(); requestAnimationFrame(tick); }; tick(); });
+    vid.pause(); }
+  const stopped = player.stop; player = null; p.hidden = true;
+  if(rec){ const done = new Promise(r => rec.onstop = r); rec.stop(); await done; rec.stream.getTracks().forEach(t => t.stop());
+    if(stopped){ $('vInfo').textContent = 'Stopped.'; return; }
+    const blob = new Blob(parts, {type: mime.split(';')[0]}); const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+    lastVideo = {blob, name: (slug(movieName()) || 'movie') + '-explained-' + $('vStyle').value + '.' + ext};
+    $('vInfo').textContent = `Video ready: ${fmt(S.total)}, ${(blob.size / 1048576).toFixed(1)} MB.`;
+    saveFile(lastVideo.name, blob);
+  } else $('vInfo').textContent = stopped ? 'Stopped.' : 'Preview done. Total length ' + fmt(S.total) + '.'; }
+let lastVideo = null;
+$('vPlay').onclick = () => run(false);
+$('vStop').onclick = () => { if(player) player.stop = true; };
+$('vExport').onclick = () => { if(lastVideo && !player && $('vInfo').textContent.startsWith('Video ready')) return saveFile(lastVideo.name, lastVideo.blob); run(true); };
+vid.addEventListener('loadeddata', drawStill);
+
+// ---------- subtitles inside the movie file (MKV / WebM / MP4) ----------
+let innerTracks = [];
+class Reader {
+  constructor(f){ this.f = f; this.size = f.size; this.at = 0; this.buf = new Uint8Array(0); }
+  async ensure(pos, len){ if(pos >= this.at && pos + len <= this.at + this.buf.length) return;
+    const n = Math.min(this.size - pos, Math.max(len, 8 << 20)); this.at = pos; this.buf = new Uint8Array(await this.f.slice(pos, pos + n).arrayBuffer()); }
+  u8(p){ return this.buf[p - this.at]; }
+  bytes(p, n){ return this.buf.subarray(p - this.at, p - this.at + n); } }
+const td = new TextDecoder();
+
+async function mkvSubs(file, onProg){
+  const r = new Reader(file);
+  const vint = (p, keep) => { const b = r.u8(p); let len = 1, m = 0x80; while(len <= 8 && !(b & m)){ m >>= 1; len++; }
+    if(len > 8) throw new Error('bad file'); let v = keep ? b : b & (m - 1), all = (b & (m - 1)) === m - 1;
+    for(let i = 1; i < len; i++){ const x = r.u8(p + i); v = v * 256 + x; if(x !== 255) all = false; } return {v, len, unknown: !keep && all}; };
+  const head = async p => { await r.ensure(p, 16); const id = vint(p, true), sz = vint(p + id.len); return {id: id.v, size: sz.unknown ? Infinity : sz.v, data: p + id.len + sz.len}; };
+  const uint = (p, n) => { let v = 0; for(let i = 0; i < n; i++) v = v * 256 + r.u8(p + i); return v; };
+  await r.ensure(0, 64); if(r.u8(0) !== 0x1A || r.u8(1) !== 0x45 || r.u8(2) !== 0xDF || r.u8(3) !== 0xA3) return null; const e0 = await head(0);
+  let pos = e0.data + e0.size; const seg = await head(pos); if(seg.id !== 0x18538067) return null;
+  const segEnd = Math.min(file.size, seg.data + seg.size); pos = seg.data;
+  let scale = 1e6; const tracks = {}; const TOP = new Set([0x1F43B675, 0x1C53BB6B, 0x1254C367, 0x1941A469, 0x1043A770, 0x114D9B74, 0x1549A966, 0x1654AE6B]);
+  const subBlock = (p, size, cts, dur) => { const tn = vint(p); const t = tracks[tn.v]; if(!t) return;
+    const rel = (uint(p + tn.len, 2) << 16) >> 16; const off = tn.len + 3; let txt = td.decode(r.bytes(p + off, size - off));
+    if(/ASS|SSA/.test(t.codec)){ txt = txt.split(',').slice(8).join(','); }
+    txt = txt.replace(/\{[^}]*\}/g, '').replace(/\\[Nn]/g, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    const s = (cts + rel) * scale / 1e9; if(txt) t.cues.push({s, e: dur ? s + dur * scale / 1e9 : 0, text: txt}); };
+  let lastProg = 0;
+  while(pos < segEnd){
+    const h = await head(pos);
+    if(h.id === 0x1549A966 || h.id === 0x1654AE6B){ await r.ensure(h.data, h.size); let p = h.data; const end = h.data + h.size;
+      while(p < end){ const c = await head(p);
+        if(c.id === 0x2AD7B1) scale = uint(c.data, c.size);
+        if(c.id === 0xAE){ const t = {num: 0, type: 0, codec: '', lang: '', name: ''}; let q = c.data;
+          while(q < c.data + c.size){ const d = await head(q);
+            if(d.id === 0xD7) t.num = uint(d.data, d.size); else if(d.id === 0x83) t.type = uint(d.data, d.size);
+            else if(d.id === 0x86) t.codec = td.decode(r.bytes(d.data, d.size)); else if(d.id === 0x22B59C && !t.lang) t.lang = td.decode(r.bytes(d.data, d.size)).replace(/\0/g, '');
+            else if(d.id === 0x22B59D) t.lang = td.decode(r.bytes(d.data, d.size)).replace(/\0/g, ''); else if(d.id === 0x536E) t.name = td.decode(r.bytes(d.data, d.size));
+            q = d.data + d.size; }
+          if(t.type === 0x11 && /^S_TEXT/.test(t.codec)) tracks[t.num] = {...t, cues: []}; }
+        p = c.data + c.size; }
+      if(h.id === 0x1654AE6B && !Object.keys(tracks).length) return [];
+      pos = h.data + h.size; }
+    else if(h.id === 0x1F43B675){
+      let p = h.data, cts = 0; const end = h.size === Infinity ? segEnd : h.data + h.size;
+      while(p < end){ const c = await head(p);
+        if(h.size === Infinity && TOP.has(c.id)) break;
+        if(c.id === 0xE7) cts = uint(c.data, c.size);
+        else if(c.id === 0xA3){ await r.ensure(c.data, 8); const tn = vint(c.data); if(tracks[tn.v]){ await r.ensure(c.data, c.size); subBlock(c.data, c.size, cts, 0); } }
+        else if(c.id === 0xA0){ await r.ensure(c.data, Math.min(c.size, 1 << 16)); let q = c.data, bp = 0, bs = 0, dur = 0;
+          if(c.size < (1 << 16)){ while(q < c.data + c.size){ const d = await head(q); if(d.id === 0xA1){ bp = d.data; bs = d.size; } else if(d.id === 0x9B) dur = uint(d.data, d.size); q = d.data + d.size; }
+            if(bp){ await r.ensure(c.data, c.size); subBlock(bp, bs, cts, dur); } } }
+        p = c.data + c.size; }
+      pos = p;
+      if(pos - lastProg > 50e6){ lastProg = pos; onProg?.(pos / file.size); await new Promise(res => setTimeout(res)); } }
+    else pos = h.size === Infinity ? segEnd : h.data + h.size; }
+  return Object.values(tracks).map(t => { t.cues.sort((a, b) => a.s - b.s); t.cues.forEach((c, i) => { if(!c.e) c.e = Math.min(c.s + 4, t.cues[i + 1]?.s ?? c.s + 4); }); return t; }); }
+
+async function mp4Subs(file){
+  const r = new Reader(file);
+  const box = async p => { await r.ensure(p, 16); const b = r.bytes(p, 16); const dv = new DataView(b.buffer, b.byteOffset, 16);
+    let size = dv.getUint32(0), hl = 8; const type = String.fromCharCode(b[4], b[5], b[6], b[7]);
+    if(size === 1){ size = dv.getUint32(8) * 4294967296 + dv.getUint32(12); hl = 16; } else if(size === 0) size = file.size - p;
+    return {type, size, data: p + hl, end: p + size}; };
+  let p = 0, moov = null;
+  while(p < file.size - 8){ const b = await box(p); if(b.size < 8) return null; if(b.type === 'moov'){ moov = b; break; } if(p === 0 && b.type !== 'ftyp') return null; p = b.end; }
+  if(!moov) return null;
+  await r.ensure(moov.data, moov.end - moov.data);
+  const dv = new DataView(r.buf.buffer, r.buf.byteOffset, r.buf.length); const at = x => x - r.at;
+  const U32 = x => dv.getUint32(at(x)), U16 = x => dv.getUint16(at(x));
+  const kids = (s, e) => { const out = []; while(s + 8 <= e){ let size = U32(s); const type = String.fromCharCode(...r.bytes(s + 4, 4)); let hl = 8;
+    if(size === 1){ size = U32(s + 8) * 4294967296 + U32(s + 12); hl = 16; } if(size < 8) break; out.push({type, data: s + hl, end: s + size}); s += size; } return out; };
+  const find = (list, t) => list.find(b => b.type === t);
+  const out = [];
+  for(const trak of kids(moov.data, moov.end).filter(b => b.type === 'trak')){
+    const mdia = find(kids(trak.data, trak.end), 'mdia'); if(!mdia) continue; const mk = kids(mdia.data, mdia.end);
+    const hdlr = find(mk, 'hdlr'); const htype = hdlr ? String.fromCharCode(...r.bytes(hdlr.data + 8, 4)) : '';
+    if(!/sbtl|text|subt/.test(htype)) continue;
+    const mdhd = find(mk, 'mdhd'); const v1 = r.u8(mdhd.data) === 1; const ts = U32(mdhd.data + (v1 ? 20 : 12));
+    const lc = U16(mdhd.data + (v1 ? 32 : 20)); const lang = String.fromCharCode(((lc >> 10) & 31) + 96, ((lc >> 5) & 31) + 96, (lc & 31) + 96);
+    const minf = find(mk, 'minf'); const stbl = find(kids(minf.data, minf.end), 'stbl'); const sk = kids(stbl.data, stbl.end);
+    const stsd = find(sk, 'stsd'); const fmt = String.fromCharCode(...r.bytes(stsd.data + 12, 4)); if(!/tx3g|wvtt/.test(fmt)) continue;
+    const durs = []; { const b = find(sk, 'stts'); const n = U32(b.data + 4); for(let i = 0; i < n; i++){ const c = U32(b.data + 8 + i * 8), d = U32(b.data + 12 + i * 8); for(let k = 0; k < c; k++) durs.push(d); } }
+    const sizes = []; { const b = find(sk, 'stsz'); const fixed = U32(b.data + 4), n = U32(b.data + 8); for(let i = 0; i < n; i++) sizes.push(fixed || U32(b.data + 12 + i * 4)); }
+    const chunksOff = []; { const b = find(sk, 'stco') || find(sk, 'co64'); const n = U32(b.data + 4); const big = b.type === 'co64';
+      for(let i = 0; i < n; i++) chunksOff.push(big ? U32(b.data + 8 + i * 8) * 4294967296 + U32(b.data + 12 + i * 8) : U32(b.data + 8 + i * 4)); }
+    const stsc = []; { const b = find(sk, 'stsc'); const n = U32(b.data + 4); for(let i = 0; i < n; i++) stsc.push([U32(b.data + 8 + i * 12), U32(b.data + 12 + i * 12)]); }
+    const samples = []; let si = 0;
+    for(let c = 0; c < chunksOff.length; c++){ let per = 0; for(const [first, spc] of stsc) if(first <= c + 1) per = spc; let off = chunksOff[c];
+      for(let k = 0; k < per && si < sizes.length; k++, si++){ samples.push([off, sizes[si]]); off += sizes[si]; } }
+    out.push({lang, fmt, ts, durs, samples, name: '', codec: fmt}); }
+  // read the texts (after moov parsing, since reading moves the window)
+  for(const t of out){ const cues = []; let time = 0;
+    for(let i = 0; i < t.samples.length; i++){ const [off, size] = t.samples[i]; const d = (t.durs[i] || 0) / t.ts; const s = time; time += d;
+      if(size <= 2) continue; await r.ensure(off, size); const b = r.bytes(off, size); let txt = '';
+      if(t.fmt === 'tx3g'){ const n = (b[0] << 8) | b[1]; const raw = b.subarray(2, 2 + n); txt = (raw[0] === 0xFE && raw[1] === 0xFF) ? new TextDecoder('utf-16be').decode(raw.subarray(2)) : td.decode(raw); }
+      else { const s2 = td.decode(b); const m = [...s2.matchAll(/payl([\s\S]*?)(?=....(?:vttc|vtte|sttg|iden|payl)|$)/g)].map(x => x[1]); txt = m.join(' '); }
+      txt = txt.replace(/<[^>]+>/g, '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim(); if(txt) cues.push({s, e: s + d, text: txt}); }
+    t.cues = cues; }
+  return out; }
+
+const trackLabel = (t, i) => `${i + 1}. ${t.name || (t.lang && t.lang !== 'und' ? t.lang.toUpperCase() : 'Track')} (${t.cues.length} lines)`;
+$('innerFind').onclick = async () => {
+  if(!videoFile) return toast('Open the video first');
+  const info = $('innerInfo'); info.textContent = 'Looking inside the file…'; $('innerPick').hidden = true; $('innerFind').disabled = true;
+  try{
+    let tracks = await mkvSubs(videoFile, f => info.textContent = `Reading the file… ${Math.round(f * 100)}%`);
+    if(tracks === null) tracks = await mp4Subs(videoFile);
+    if(tracks === null){ info.textContent = 'This file type is not supported here. MKV, WebM and MP4 work.'; return; }
+    innerTracks = tracks.filter(t => t.cues.length);
+    if(!innerTracks.length){ info.textContent = 'No text subtitles found inside this file. Try "Make subtitles from the sound" below.'; return; }
+    $('innerTrack').innerHTML = innerTracks.map((t, i) => `<option value="${i}">${esc(trackLabel(t, i))}</option>`).join('');
+    $('innerPick').hidden = false; info.textContent = `Found ${innerTracks.length} subtitle track${innerTracks.length > 1 ? 's' : ''}. Pick one and tap Use.`;
+  } catch(e){ console.error(e); info.textContent = 'Could not read the file: ' + (e.message || e); }
+  finally { $('innerFind').disabled = false; } };
+$('innerUse').onclick = () => { const t = innerTracks[+$('innerTrack').value]; if(!t) return; useCues(t.cues, 'from the movie file'); };
+function toSRT(list){ const f = t => { const ms = Math.round(t * 1000); const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`; };
+  return list.map((c, i) => `${i + 1}\n${f(c.s)} --> ${f(c.e)}\n${c.text}\n`).join('\n'); }
+function useCues(list, where){ cues = list.slice().sort((a, b) => a.s - b.s); subRaw = toSRT(cues); renderCues(); save(); $('srtDl').hidden = false; toast(cues.length + ' subtitle lines ' + where); }
+$('srtDl').onclick = () => saveFile((slug(movieName()) || 'movie') + '.srt', subRaw);
+
+// ---------- subtitles from the sound (Whisper tiny, runs on the phone) ----------
+let sttWorker = null, sttStop = false, audioCtx = null, mediaSrc = null, outGain = null;
+const STT_BASE = new URL('stt/', location.href).href;
+function getWorker(){
+  if(sttWorker) return sttWorker;
+  const code = `import {pipeline, env} from '${STT_BASE}transformers.min.js';
+env.allowRemoteModels = false; env.allowLocalModels = true; env.localModelPath = '${STT_BASE}models/'; env.useBrowserCache = false;
+env.backends.onnx.wasm.wasmPaths = '${STT_BASE}'; env.backends.onnx.wasm.numThreads = 1;
+let asr = null;
+self.onmessage = async e => { const {id, audio, opts} = e.data;
+  try { if(!asr) asr = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', {quantized: true, progress_callback: p => self.postMessage({progress: p})});
+    if(!audio){ self.postMessage({id, ready: true}); return; }
+    const out = await asr(audio, Object.assign({chunk_length_s: 30, stride_length_s: 5, return_timestamps: true}, opts));
+    self.postMessage({id, out}); } catch(err){ self.postMessage({id, error: String(err && err.message || err)}); } };`;
+  sttWorker = new Worker(URL.createObjectURL(new Blob([code], {type: 'text/javascript'})), {type: 'module'});
+  return sttWorker; }
+let reqId = 0;
+function ask(audio, opts){ const w = getWorker(); const id = ++reqId;
+  return new Promise((res, rej) => { const on = e => { const d = e.data;
+      if(d.progress){ const p = d.progress; if(p.status === 'progress' && p.file && /onnx/.test(p.file)) $('sttInfo').textContent = `Getting the speech model (once)… ${Math.round(p.progress || 0)}%`; return; }
+      if(d.id !== id) return; w.removeEventListener('message', on); w.removeEventListener('error', er); d.error ? rej(new Error(d.error)) : res(d); };
+    const er = e => { w.removeEventListener('message', on); rej(new Error(e.message || 'speech engine failed to start')); };
+    w.addEventListener('message', on); w.addEventListener('error', er); w.postMessage({id, audio, opts}, audio ? [audio.buffer] : []); }); }
+
+function setupAudio(){
+  if(audioCtx) return; audioCtx = new AudioContext(); mediaSrc = audioCtx.createMediaElementSource(vid);
+  outGain = audioCtx.createGain(); mediaSrc.connect(outGain).connect(audioCtx.destination); }
+async function listen(from, to){
+  // play the movie fast (2x, pitch not kept), so the sound can be slowed back down exactly
+  setupAudio(); await audioCtx.resume();
+  const rate = 2, inRate = audioCtx.sampleRate / rate;
+  const proc = audioCtx.createScriptProcessor(4096, 1, 1), sink = audioCtx.createGain(); sink.gain.value = 0;
+  const parts = []; let on = false;
+  proc.onaudioprocess = e => { if(on) parts.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+  mediaSrc.connect(proc); proc.connect(sink).connect(audioCtx.destination);
+  const wasMuted = vid.muted; vid.muted = false; outGain.gain.value = 0;
+  await seek(from); vid.preservesPitch = false; vid.playbackRate = rate;
+  try { on = true; await vid.play();
+    await new Promise(res => { const iv = setInterval(() => { if(sttStop || vid.currentTime >= to || vid.ended){ clearInterval(iv); res(); } }, 50); }); }
+  finally { vid.pause(); on = false; vid.playbackRate = 1; vid.preservesPitch = true; vid.muted = wasMuted; outGain.gain.value = 1; proc.disconnect(); mediaSrc.disconnect(proc); }
+  const n = parts.reduce((a, x) => a + x.length, 0), all = new Float32Array(n); let o = 0; for(const x of parts){ all.set(x, o); o += x.length; }
+  const outN = Math.floor(n * 16000 / inRate), res = new Float32Array(outN), k = inRate / 16000;
+  for(let i = 0; i < outN; i++){ const x = i * k, j = Math.floor(x), f = x - j; res[i] = (all[j] || 0) * (1 - f) + (all[j + 1] || 0) * f; }
+  return res; }
+
+// the small model sometimes repeats a word or phrase over and over: keep it once
+function dedupe(t){ let w = t.split(/\s+/);
+  for(let n = 1; n <= 6; n++){ const out = []; for(let i = 0; i < w.length; i++){ out.push(w[i]);
+      if(out.length >= 2 * n){ const a = out.slice(-n).join(' ').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ''), b = out.slice(-2 * n, -n).join(' ').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ''); if(a && a === b) out.splice(-n, n); } }
+    w = out; }
+  return w.join(' '); }
+$('sttGo').onclick = async () => {
+  if(!videoFile) return toast('Open the video first'); if(busy || player) return toast('Wait, still working');
+  const from = parseT($('sttFrom').value) || 0, toRaw = parseT($('sttTo').value), to = Math.min(isNaN(toRaw) ? vid.duration : toRaw, vid.duration || 1e9);
+  if(!(to > from)) return toast('Check the From and To times');
+  busy = true; sttStop = false; $('sttGo').disabled = true; $('sttStopBtn').hidden = false; const info = $('sttInfo'), p = $('sttProg'); p.hidden = false;
+  const lang = $('sttLang').value, opts = {task: $('sttTask').value}; if(lang) opts.language = lang;
+  const keep = $('sttAdd').checked ? cues.filter(c => c.e <= from || c.s >= to) : [];
+  const got = [];
+  try {
+    info.textContent = 'Starting the speech engine…';
+    const ok = await fetch(STT_BASE + 'models/Xenova/whisper-tiny/config.json', {method: 'HEAD'}).then(r => r.ok).catch(() => false);
+    if(!ok){ info.textContent = 'The speech model is not in this copy of the app. Open the full version (GitHub link) to make subtitles from the sound.'; return; }
+    await ask(null);
+    const piece = 120;
+    for(let a = from; a < to && !sttStop; a += piece){ const b = Math.min(to, a + piece);
+      info.textContent = `Listening ${fmt(a)} to ${fmt(b)}…`; p.firstElementChild.style.width = ((a - from) / (to - from) * 100) + '%';
+      const audio = await listen(a, b); if(sttStop) break;
+      info.textContent = `Writing the words for ${fmt(a)} to ${fmt(b)}…`;
+      const {out} = await ask(audio, opts);
+      for(const c of out.chunks || []){ const txt = dedupe((c.text || '').trim()); if(!txt || /^[\[(].*[\])]$/.test(txt)) continue;
+        const s = a + (c.timestamp[0] || 0), e = a + (c.timestamp[1] ?? (c.timestamp[0] + 3)); got.push({s, e: Math.max(e, s + .5), text: txt}); }
+      useCues([...keep, ...got], 'so far'); }
+    p.firstElementChild.style.width = '100%';
+    info.textContent = sttStop ? `Stopped. ${got.length} lines made.` : `Done: ${got.length} lines made from the sound. Check them, the small speech model can mishear names.`;
+  } catch(e){ console.error(e); info.textContent = 'Speech engine problem: ' + (e.message || e); }
+  finally { busy = false; $('sttGo').disabled = false; $('sttStopBtn').hidden = true; setTimeout(() => p.hidden = true, 800); } };
+$('sttStopBtn').onclick = () => { sttStop = true; };
+vid.addEventListener('loadedmetadata', () => { if(!$('sttTo').value) $('sttTo').value = fmt(vid.duration); });
+
+// ---------- start ----------
+function start(d){ if(d && d.scenes) restore(d); else { try{ restore(JSON.parse(localStorage.getItem(KEY) || 'null')); }catch(e){ renderScenes(); } } if(!scenes.length) renderScenes(); }
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({scenes: meta(), subRaw: subRaw.length < 400000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value}));
+hot?.ready ? hot.ready(start) : start(hot?.data ?? null);
+}
+</script>
+</body>
+</html>
