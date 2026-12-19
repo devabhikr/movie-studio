@@ -173,6 +173,12 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
       <input id="vChannel" placeholder="Channel name" style="flex:1;min-width:9em">
       <label><input type="checkbox" id="vSub" checked> Subscribe button</label>
     </div>
+    <div class="row">
+      <label>Voice <select id="vVoice" style="max-width:15em"><option value="">Loading voices…</option></select></label>
+      <label><input type="checkbox" id="vUseVoice" checked> use voice</label>
+      <button id="vMakeVoices" class="sm go">Make voices</button>
+    </div>
+    <p class="hint" id="voiceInfo">Same voices as ProDraw. Kokoro is the most natural. "New" voices can laugh or sigh: write [laughs] or [sighs] in the text. The first time, the voice downloads once (160 to 390 MB), then it works offline.</p>
     <canvas id="cv" width="1280" height="720" style="width:100%;border-radius:10px;background:#000;margin-top:10px;display:block"></canvas>
     <div class="row" style="margin-top:8px">
       <button id="vPlay" class="go">▶ Preview</button>
@@ -359,7 +365,7 @@ function renderScenes(){
       <select data-f="kind" aria-label="Kind"><option value="shot"${sc.kind==='shot'?' selected':''}>Screenshot</option><option value="gif"${sc.kind==='gif'?' selected':''}>GIF</option><option value="clip"${sc.kind==='clip'?' selected':''}>Clip</option></select>
       <button class="sm go" data-a="make">Make</button>
       <button class="sm" data-a="dl"${sc.media ? '' : ' disabled'}>Download</button>
-      <button class="sm" data-a="play">▶ Watch</button>
+      <button class="sm" data-a="play">▶ Watch</button>${voiceStore[sc.id] && voiceStore[sc.id].text === sc.say ? '<button class="sm" data-a="hear">🔊 Hear</button>' : ''}
       <button class="sm" data-a="here" title="Set the picture time to where the video is now">Use now</button>
       <button class="sm" data-a="up" aria-label="Move up">↑</button>
       <button class="sm" data-a="down" aria-label="Move down">↓</button>
@@ -388,6 +394,7 @@ $('scenes').addEventListener('click', async e => {
   else if(a === 'here'){ if(!vid.src) return toast('Open the video first'); sc.shot = vid.currentTime; if(sc.shot < sc.s) sc.s = sc.shot; if(sc.shot > sc.e) sc.e = sc.shot; sc.text = textIn(sc.s, sc.e); renderScenes(); save(); toast('Picture time set to ' + fmt(sc.shot)); }
   else if(a === 'make'){ if(busy) return toast('Wait, still working'); busy = true; await makeOne(sc, i); busy = false; renderScenes(); }
   else if(a === 'dl') saveFile(fileName(sc, i), sc.media.blob);
+  else if(a === 'hear'){ const v = voiceStore[sc.id]; if(v){ const au = new Audio(v.url); au.play().catch(() => {}); } }
 });
 
 // ---------- making media ----------
@@ -522,6 +529,8 @@ $('zipAll').onclick = async () => {
   if(!scenes.length) return toast('No scenes yet');
   $('allInfo').textContent = 'Packing zip…';
   const files = []; scenes.forEach((sc, i) => { if(sc.media) files.push({name: 'media/' + fileName(sc, i), data: sc.media.blob}); });
+  const vk = [['intro', '00-intro'], ...scenes.map((sc, i) => [sc.id, String(i+1).padStart(2,'0') + '-scene']), ['outro', '99-outro']];
+  for(const [k, nm] of vk){ const v = voiceStore[k]; if(v) files.push({name: 'voice/' + nm + '.wav', data: v.blob}); }
   files.push({name: 'scenes.json', data: JSON.stringify(scenes.map((sc,i) => ({n: i+1, title: sc.title, from: fmt(sc.s), to: fmt(sc.e), picture: fmtMs(sc.shot), file: sc.media ? 'media/' + fileName(sc, i) : null, said: sc.text})), null, 2)});
   files.push({name: 'explain-prompt.txt', data: explainPrompt()});
   const z = await makeZip(files); $('allInfo').textContent = '';
@@ -575,10 +584,14 @@ function chunks(text, dur){
 function segments(){
   const S = [];
   const add = (type, sc, text, dur, i) => S.push({type, sc, i, text, dur, ch: chunks(text, dur * 0.95)});
-  add('intro', null, intro, Math.max(4, wordsOf(intro).length / 2.5 + 1));
+  const vo = (key, text) => { const v = $('vUseVoice').checked && voiceStore[key]; return v && v.text === text && v.voice === $('vVoice').value ? v : null; };
+  const addV = (type, sc, text, dur, i, key, pre) => { const v = vo(key, text);
+    if(v){ S.push({type, sc, i, text, dur: Math.max(2.5, pre + v.dur + .5), voice: v, pre, ch: chunks(text, v.dur).map(c => ({...c, t0: c.t0 + pre, t1: c.t1 + pre}))}); }
+    else add(type, sc, text, dur, i); };
+  addV('intro', null, intro, Math.max(4, wordsOf(intro).length / 2.5 + 1), undefined, 'intro', .6);
   scenes.forEach((sc, i) => { const n = wordsOf(sc.say).length;
-    add('scene', sc, sc.say || '', n ? Math.max(3, n / 2.5 + .6) : Math.min(6, Math.max(3, sc.e - sc.s)), i); });
-  add('outro', null, outro, Math.max(4.5, wordsOf(outro).length / 2.5 + 1.5));
+    addV('scene', sc, sc.say || '', n ? Math.max(3, n / 2.5 + .6) : Math.min(6, Math.max(3, sc.e - sc.s)), i, sc.id, .2); });
+  addV('outro', null, outro, Math.max(4.5, wordsOf(outro).length / 2.5 + 1.5), undefined, 'outro', .4);
   let t = 0; for(const g of S){ g.at = t; t += g.dur; } S.total = t; return S; }
 
 // drawing helpers
@@ -738,10 +751,11 @@ $('vSub').onchange = drawStill;
 let player = null;
 async function run(record){
   if(player) return; if(!scenes.length) return toast('Add scenes first');
-  await fontsReady(); const S = segments(); player = {stop: false};
+  await fontsReady(); getMix(); await mixCtx.resume().catch(() => {}); const S = segments(); player = {stop: false};
   let rec, parts = [], mime;
   if(record){ mime = pickMime(); if(!mime){ player = null; return toast('This browser cannot record video'); }
-    rec = new MediaRecorder(cv.captureStream(30), {mimeType: mime, videoBitsPerSecond: 6e6}); rec.ondataavailable = e => e.data.size && parts.push(e.data); rec.start(500); }
+    const stream = cv.captureStream(30); if(S.some(g => g.voice)){ mixDest.stream.getAudioTracks().forEach(t => stream.addTrack(t)); }
+    rec = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: 6e6, audioBitsPerSecond: 160000}); rec.ondataavailable = e => e.data.size && parts.push(e.data); rec.start(500); }
   const p = $('vProg'); p.hidden = false;
   for(let i = 0; i < S.length && !player.stop; i++){
     const g = S[i];
@@ -749,13 +763,14 @@ async function run(record){
     $('vInfo').textContent = (record ? 'Recording ' : 'Playing ') + (i + 1) + ' of ' + S.length + (record ? '. Keep this screen open.' : '');
     await prepare(g);
     if(rec && rec.state === 'paused') rec.resume();
-    const t0 = performance.now();
+    const t0 = performance.now(); let snd = null;
+    if(g.voice){ snd = mixCtx.createBufferSource(); snd.buffer = g.voice.buf; snd.connect(mixDest); snd.connect(mixCtx.destination); snd.start(mixCtx.currentTime + (g.pre || 0)); }
     await new Promise(res => { const tick = () => { if(player.stop) return res(); const t = (performance.now() - t0) / 1000;
       drawSeg(g, Math.min(t, g.dur), S); p.firstElementChild.style.width = ((g.at + Math.min(t, g.dur)) / S.total * 100) + '%';
       if(t >= g.dur) return res(); requestAnimationFrame(tick); }; tick(); });
-    vid.pause(); }
+    vid.pause(); try{ snd?.stop(); }catch(e){} }
   const stopped = player.stop; player = null; p.hidden = true;
-  if(rec){ const done = new Promise(r => rec.onstop = r); rec.stop(); await done; rec.stream.getTracks().forEach(t => t.stop());
+  if(rec){ const done = new Promise(r => rec.onstop = r); rec.stop(); await done; rec.stream.getVideoTracks().forEach(t => t.stop());
     if(stopped){ $('vInfo').textContent = 'Stopped.'; return; }
     const blob = new Blob(parts, {type: mime.split(';')[0]}); const ext = mime.includes('mp4') ? 'mp4' : 'webm';
     lastVideo = {blob, name: (slug(movieName()) || 'movie') + '-explained-' + $('vStyle').value + '.' + ext};
@@ -763,6 +778,39 @@ async function run(record){
     saveFile(lastVideo.name, blob);
   } else $('vInfo').textContent = stopped ? 'Stopped.' : 'Preview done. Total length ' + fmt(S.total) + '.'; }
 let lastVideo = null;
+
+// ---------- voices (same engines as ProDraw, copied into voice.js) ----------
+const voiceStore = {}; let voiceMod = null, mixCtx = null, mixDest = null;
+function getMix(){ if(!mixCtx){ mixCtx = new AudioContext(); mixDest = mixCtx.createMediaStreamDestination(); } return mixCtx; }
+const VOICE_KEY = 'mes.voice';
+async function loadVoices(){
+  try { voiceMod = await import('./voice.js'); } catch(e){ $('vVoice').innerHTML = '<option value="">Voices not available here</option>'; return; }
+  const list = voiceMod.VOICES.filter(v => v.engine === 'kokoro' || v.engine === 'supertonic');
+  const grp = (lang, label) => `<optgroup label="${label}">` + list.filter(v => v.lang === lang).map(v => `<option value="${v.id}">${esc(v.name)}</option>`).join('') + '</optgroup>';
+  $('vVoice').innerHTML = grp('en', 'English') + grp('hi', 'Hindi');
+  let want = ''; try{ want = localStorage.getItem(VOICE_KEY) || ''; }catch(e){}
+  $('vVoice').value = list.some(v => v.id === want) ? want : ($('pLang').value === 'Hindi' ? 'kokoro-hf_alpha' : 'kokoro-af_heart'); }
+$('vVoice').onchange = () => { try{ localStorage.setItem(VOICE_KEY, $('vVoice').value); }catch(e){} drawStill(); };
+$('vUseVoice').onchange = drawStill;
+function voiceJobs(){ const jobs = []; if(intro.trim()) jobs.push(['intro', intro]);
+  scenes.forEach(sc => { if((sc.say || '').trim()) jobs.push([sc.id, sc.say]); }); if(outro.trim()) jobs.push(['outro', outro]); return jobs; }
+$('vMakeVoices').onclick = async () => {
+  if(!voiceMod) return toast('Voices are still loading'); if(busy || player) return toast('Wait, still working');
+  const id = $('vVoice').value, jobs = voiceJobs().filter(([k, t]) => !(voiceStore[k] && voiceStore[k].text === t && voiceStore[k].voice === id));
+  if(!voiceJobs().length) return toast('Paste the explain text first (Scene 1: …)');
+  if(!jobs.length) return toast('Voices are ready');
+  busy = true; $('vMakeVoices').disabled = true; const info = $('voiceInfo'), p = $('vProg'); p.hidden = false; getMix();
+  try { let n = 0;
+    for(const [key, text] of jobs){ n++; info.textContent = `Making voice ${n} of ${jobs.length}…`; p.firstElementChild.style.width = ((n - 1) / jobs.length * 100) + '%';
+      const blob = await voiceMod.speak(id, text, (l, t) => { info.textContent = `Getting the voice (only the first time)… ${t ? Math.round(l / t * 100) + '%' : Math.round(l / 1048576) + ' MB'}`; });
+      const buf = await mixCtx.decodeAudioData(await blob.arrayBuffer());
+      if(voiceStore[key]?.url) URL.revokeObjectURL(voiceStore[key].url);
+      voiceStore[key] = {text, voice: id, blob, buf, dur: buf.duration, url: URL.createObjectURL(blob)}; }
+    const S = segments(); info.textContent = `Voices ready. The video is now ${fmt(S.total)} long. Press Preview.`;
+    renderScenes(); drawStill();
+  } catch(e){ console.error(e); info.textContent = 'Voice problem: ' + (e.message || e); }
+  finally { busy = false; $('vMakeVoices').disabled = false; p.hidden = true; } };
+loadVoices();
 $('vPlay').onclick = () => run(false);
 $('vStop').onclick = () => { if(player) player.stop = true; };
 $('vExport').onclick = () => { if(lastVideo && !player && $('vInfo').textContent.startsWith('Video ready')) return saveFile(lastVideo.name, lastVideo.blob); run(true); };
