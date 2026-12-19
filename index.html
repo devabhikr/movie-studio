@@ -43,6 +43,7 @@ h2 small{font:500 14px Inter,sans-serif;color:var(--mut);margin-left:6px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .row+.row{margin-top:8px}
 video#vid{width:100%;max-height:46vh;background:#000;border-radius:10px;display:block}
+video#vid.busy{opacity:.2;pointer-events:none}
 .t{width:6.5em;font-variant-numeric:tabular-nums}
 #cues{max-height:40vh;overflow:auto;font-size:15px;margin-top:8px;border-top:1px solid var(--line)}
 .cue{padding:5px 4px;border-bottom:1px solid var(--line);display:flex;gap:8px}
@@ -322,10 +323,17 @@ let lastNow = -1;
 vid.addEventListener('timeupdate', () => { $('clock').textContent = fmt(vid.currentTime); $('bPlay').textContent = vid.paused ? 'Play' : 'Pause';
   const t = vid.currentTime; let i = -1; for(let k = 0; k < cues.length; k++){ if(cues[k].s <= t) i = k; else break; }
   if(i !== lastNow){ $('cues').querySelector('.now')?.classList.remove('now'); const el = $('cues').querySelector(`[data-i="${i}"]`);
-    if(el){ el.classList.add('now'); if(!vid.paused) el.scrollIntoView({block:'nearest'}); } lastNow = i; } });
+    if(el){ el.classList.add('now'); if(!vid.paused && !player) cueScroll(el); } lastNow = i; } });
+// scroll only the subtitle list, never the page, so the screen does not jump while you watch
+function cueScroll(el){ const box = $('cues'), b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+  if(r.top < b.top) box.scrollTop -= b.top - r.top; else if(r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom; }
+// while Preview or Export uses the movie, dim the player on the left so only one video seems to play
+const vidNote = document.createElement('p'); vidNote.className = 'hint'; vidNote.hidden = true;
+vidNote.textContent = 'The preview on the right is using this video. Press Stop there to use it here again.'; vid.after(vidNote);
+function vidBusy(on){ vid.classList.toggle('busy', on); vidNote.hidden = !on || vid.hidden; }
 vid.addEventListener('play', () => $('bPlay').textContent = 'Pause');
 vid.addEventListener('pause', () => $('bPlay').textContent = 'Play');
-const togglePlay = () => vid.paused ? vid.play().catch(()=>{}) : vid.pause();
+const togglePlay = () => player ? toast('Press Stop in the preview first') : vid.paused ? vid.play().catch(()=>{}) : vid.pause();
 $('bPlay').onclick = togglePlay;
 $('bBack').onclick = () => vid.currentTime = Math.max(0, vid.currentTime - 5);
 $('bFwd').onclick = () => vid.currentTime = vid.currentTime + 5;
@@ -342,7 +350,7 @@ function addHere(){
   toast('Scene added at ' + fmt(t)); }
 
 document.addEventListener('keydown', e => {
-  if(e.target.closest('input,textarea,select') || e.ctrlKey || e.metaKey || e.altKey || !vid.src) return;
+  if(e.target.closest('input,textarea,select') || e.ctrlKey || e.metaKey || e.altKey || !vid.src || player) return;
   const k = e.key.toLowerCase();
   if(k === 'c'){ e.preventDefault(); addHere(); }
   else if(k === 'k' || k === ' '){ e.preventDefault(); togglePlay(); }
@@ -832,9 +840,11 @@ function split(g, t, S){
   const tl = textBlock((g.sc.title || 'Scene ' + (g.i + 1)).toUpperCase(), '400 46px Anton', x, 262, 410, 50, '#fff');
   cx.restore();
   const say = wordsOf(g.text).map(clean).join(' '); const shown = say.slice(0, Math.ceil(say.length * Math.min(1, t / (g.dur * .8))));
-  const lines = wrapWords(wordsOf(shown), '600 27px Inter', 410).slice(0, 8);
-  cx.fillStyle = '#e8dcdf'; lines.forEach((l, i) => cx.fillText(l.join(' '), x, 262 + tl * 50 + 30 + i * 38));
-  if(shown.length < say.length && Math.floor(t * 3) % 2 === 0){ const last = lines[lines.length - 1] || []; cx.fillRect(x + cx.measureText(last.join(' ')).width + 4, 262 + tl * 50 + 4 + (lines.length - 1) * 38, 3, 32); }
+  // keep the story above the scene dots: show only the lines that fit, newest at the bottom as the text types in
+  const top = 262 + tl * 50 + 30, fit = Math.max(1, Math.floor((582 - top) / 38) + 1);
+  const lines = wrapWords(wordsOf(shown), '600 27px Inter', 410).slice(-fit);
+  cx.fillStyle = '#e8dcdf'; lines.forEach((l, i) => cx.fillText(l.join(' '), x, top + i * 38));
+  if(shown.length < say.length && Math.floor(t * 3) % 2 === 0){ const last = lines[lines.length - 1] || []; cx.fillRect(x + cx.measureText(last.join(' ')).width + 4, top - 26 + (lines.length - 1) * 38, 3, 32); }
   const n = scenes.length; for(let i = 0; i < Math.min(n, 14); i++){ cx.fillStyle = i <= g.i ? RED : 'rgba(255,255,255,.2)'; cx.beginPath(); cx.arc(x + 12 + i * 28, 612, 9, 0, 7); cx.fill(); }
   cx.font = '700 22px Inter'; cx.fillStyle = '#b9aab0'; cx.fillText(fmt(g.sc.s) + ' – ' + fmt(g.sc.e), x, 660);
   bar(S, g, t); }
@@ -1006,7 +1016,8 @@ function pvUI(){
   let where = ''; if(P){ const g = P.S[segAt(P.S, T)]; where = g.type === 'intro' ? 'Intro' : g.type === 'outro' ? 'Outro' : 'Scene ' + (g.i + 1) + ' of ' + scenes.length; }
   $('pvWhere').textContent = where;
   for(const id of ['vPlay', 'pvSeek', 'pvBack', 'pvFwd', 'pvPrev', 'pvNext', 'pvRate', 'vExport']) $(id).disabled = rec;
-  const p = $('vProg'); p.hidden = !rec; if(rec) p.firstElementChild.style.width = (T / P.S.total * 100) + '%'; }
+  const p = $('vProg'); p.hidden = !rec; if(rec) p.firstElementChild.style.width = (T / P.S.total * 100) + '%';
+  vidBusy(!!P); }
 
 async function exportVideo(){
   if(player && player.rec) return; if(!scenes.length) return toast('Add scenes first');
