@@ -9,6 +9,7 @@ A one-page app for making movie explanation videos. It runs in the phone or comp
 5. While each scene is narrated, the video plays the movie itself and cuts between several shots from that scene (every 3–8 s, or your own "+ Shot now" picks), so it is never empty even when the GIFs or clips are short. When a scene is shorter than its narration, the moments just before and after it are used too.
 6. Pick a voice and tap Test voice to hear the first lines in a few seconds, then Make voices. Voices: Kokoro (English, Hindi), Supertonic 3 "New" voices (Hindi, English, Spanish, Portuguese, French, Arabic, Indonesian, Korean, Japanese), and the PC voice (Chatterbox, needs ProDraw Voice running on the computer).
 7. Pick a frame style (Cinema, Split card, Comic, Breaking news) and a scene change (fade, dip to black, slide, zoom, red wipe, flash or a mix). Preview with play/pause, a seek bar, ±5 s, scene skip and 0.5× to 2× speed, then export the video (the scene changes are in the export too).
+8. Make shorts: cut the exported video, the movie or any other video into 9:16 videos of 15 s to 3 min. Auto cut follows the scenes and subtitle lines, or tap "+ Short from here". Each short can have a title, a part number and subtitles, with the whole picture on a blurred background or filling the screen.
 
 Speech model: Xenova/whisper-tiny (Apache-2.0), run with @xenova/transformers 2.17.2 (Apache-2.0), files in `stt/`.
 

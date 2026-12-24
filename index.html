@@ -43,6 +43,7 @@ h2 small{font:500 14px Inter,sans-serif;color:var(--mut);margin-left:6px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .row+.row{margin-top:8px}
 video#vid{width:100%;max-height:46vh;background:#000;border-radius:10px;display:block}
+video#vid.busy{opacity:.2;pointer-events:none}
 .t{width:6.5em;font-variant-numeric:tabular-nums}
 #cues{max-height:40vh;overflow:auto;font-size:15px;margin-top:8px;border-top:1px solid var(--line)}
 .cue{padding:5px 4px;border-bottom:1px solid var(--line);display:flex;gap:8px}
@@ -82,14 +83,15 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
 
 <section class="guide" id="guide">
   <details id="guideBox" open>
-    <summary><b>How it works</b> (6 steps)</summary>
+    <summary><b>How it works</b> (7 steps)</summary>
     <ol>
       <li><b>Open the movie</b> in the Video box.</li>
       <li><b>Get subtitles:</b> tap <i>Find subtitles in the video</i>. If there are none, open an .srt file, or use <i>Make subtitles from the sound</i>.</li>
       <li><b>Pick scenes:</b> choose your video length (10, 15 or 20 min) and tap <i>Auto pick from subtitles</i>. Then tap <i>Make for all scenes</i> to get a picture or clip for each scene.</li>
       <li><b>Get the story text:</b> under Explain prompt, choose the language for the voiceover (Hindi, Hinglish, Tamil, Bengali and more) and tap <i>Copy explain prompt</i>. Paste it into ChatGPT, Claude or Gemini. Copy the AI's answer, paste it into the box below, and tap <i>Use this text</i>. For a long movie, do this for part 1, part 2 and so on.</li>
       <li><b>Voice:</b> under Make the video, pick a voice and tap <i>Make voices</i>.</li>
-      <li><b>Make the video:</b> pick a style and a scene change, tap <i>Preview</i> (drag the bar, skip scenes or change the speed to check it), then <i>Export video</i>. Done!</li>
+      <li><b>Make the video:</b> pick a style and a scene change, tap <i>Preview</i> (drag the bar, skip scenes or change the speed to check it), then <i>Export video</i>.</li>
+      <li><b>Shorts:</b> under Make shorts, pick your exported video or any other video, tap <i>Auto cut</i>, then <i>Make all shorts</i>. Done!</li>
     </ol>
   </details>
 </section>
@@ -99,6 +101,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     <h2>Video</h2>
     <p class="hint" id="vidHint">Open the movie from your phone. It stays on your phone and is not uploaded.</p>
     <input type="file" id="videoFile" accept="video/*">
+    <div class="row" id="newRow" style="margin-top:8px" hidden><button id="newMovie" class="sm">Start a new movie</button><span class="hint">Clears the video, subtitles, scenes and story text.</span></div>
     <video id="vid" controls playsinline muted hidden></video>
     <p class="hint" id="keysHint" hidden><kbd>C</kbd> add scene here · <kbd>K</kbd> play/pause · <kbd>J</kbd>/<kbd>L</kbd> 5 s back/forward · <kbd>,</kbd>/<kbd>.</kbd> one frame</p>
   </section>
@@ -107,7 +110,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     <h2>Subtitles <small>.srt or .vtt</small></h2>
     <input type="file" id="subFile" accept=".srt,.vtt,.txt,text/*">
     <textarea id="subPaste" rows="3" placeholder="…or paste the subtitle text here"></textarea>
-    <div class="row"><button id="subLoad" class="sm">Use pasted text</button><button id="srtDl" class="sm" hidden>Download .srt</button><span class="hint" id="subInfo"></span></div>
+    <div class="row"><button id="subLoad" class="sm">Use pasted text</button><button id="srtDl" class="sm" hidden>Download .srt</button><button id="subClear" class="sm" hidden>Clear subtitles</button><span class="hint" id="subInfo"></span></div>
     <details class="more" style="margin-top:10px">
       <summary>Subtitles inside the movie file</summary>
       <p class="hint">Many MKV and MP4 movies carry their own subtitles. This reads them from the video you opened above.</p>
@@ -230,6 +233,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
       <button id="pvFwd" class="sm" aria-label="Forward 5 seconds">+5s</button>
       <button id="pvNext" class="sm" aria-label="Next scene" title="Next scene">⏭</button>
       <label>Speed <select id="pvRate"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+      <button id="pvMute" class="sm" aria-label="Mute the preview" title="Mute the preview (the exported video keeps its sound)">🔊 Sound on</button>
       <span class="hint" id="pvWhere"></span>
     </div>
     <div class="row">
@@ -240,6 +244,50 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     <div class="prog" id="vProg" hidden><i></i></div>
     <p class="hint" id="vInfo"></p>
     <p class="hint" id="lenInfo"></p>
+  </section>
+
+  <section id="secShorts">
+    <h2>Make shorts <small id="shCount"></small></h2>
+    <p class="hint">Cut a long video into tall 9:16 videos for YouTube Shorts, Reels and TikTok.</p>
+    <div class="row">
+      <label>Cut from <select id="shSrc" style="max-width:17em"><option value="open">The movie I opened</option><option value="made" disabled>My exported video (export it first)</option><option value="file">Another video file…</option></select></label>
+    </div>
+    <input type="file" id="shFile" accept="video/*" aria-label="Video to cut into shorts" hidden>
+    <div class="row" style="margin-top:8px">
+      <label>Length <select id="shLen"><option value="15">15 s</option><option value="30">30 s</option><option value="45" selected>45 s</option><option value="60">60 s</option><option value="90">90 s</option><option value="170">almost 3 min</option></select></label>
+      <label>How many <select id="shN"><option>1</option><option>3</option><option selected>5</option><option>10</option><option value="all">whole video in parts</option></select></label>
+      <button id="shAuto" class="go">Auto cut</button>
+    </div>
+    <div class="row">
+      <label>Picture <select id="shFit"><option value="whole">Whole picture, blurred edges</option><option value="big">Bigger picture</option><option value="fill">Fill the screen</option></select></label>
+      <label id="shPosBox" hidden>Side <input type="range" id="shPos" min="0" max="1" step="0.01" value="0.5" aria-label="Which side of the picture to keep"></label>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="shTitle" checked> title</label>
+      <label><input type="checkbox" id="shPart" checked> part number</label>
+      <label><input type="checkbox" id="shCaps" checked> subtitles</label>
+      <label>Size <select id="shSize"><option value="720">720 × 1280 (faster)</option><option value="1080">1080 × 1920</option></select></label>
+    </div>
+    <canvas id="shCv" width="720" height="1280" style="height:min(60vh,560px);max-width:100%;aspect-ratio:9/16;border-radius:10px;background:#000;margin:10px auto 0;display:block"></canvas>
+    <div class="row pvtime" style="margin-top:8px">
+      <span id="shNow">0:00</span>
+      <input type="range" id="shSeek" min="0" max="1" step="0.01" value="0" aria-label="Position in the long video" style="flex:1;accent-color:var(--red);padding:0;border:0;min-height:32px">
+      <span id="shTotal">0:00</span>
+    </div>
+    <div class="row">
+      <button id="shBack" class="sm" aria-label="Back 5 seconds">−5s</button>
+      <button id="shPlay" class="sm">▶ Play</button>
+      <button id="shFwd" class="sm" aria-label="Forward 5 seconds">+5s</button>
+      <button id="shAdd" class="sm go">+ Short from here</button>
+    </div>
+    <div id="shList" style="margin-top:10px"></div>
+    <div class="row" id="shAllRow" style="margin-top:10px" hidden>
+      <button id="shMakeAll" class="go">Make all shorts</button>
+      <button id="shZip" disabled>Download all (zip)</button>
+      <button id="shClear" class="sm">Clear shorts</button>
+    </div>
+    <div class="prog" id="shProg" hidden><i></i></div>
+    <p class="hint" id="shInfo" aria-live="polite"></p>
   </section>
 </div>
 </main>
@@ -305,7 +353,22 @@ function renderCues(){
   $('subInfo').textContent = cues.length ? cues.length + ' lines, ' + fmt(cues[0].s) + ' to ' + fmt(cues[cues.length-1].e) : '';
   const max = 3000; // keep the list light on phones
   $('cues').innerHTML = cues.slice(0, max).map((c,i) => `<div class="cue" data-i="${i}"><button data-t="${c.s}">${fmt(c.s)}</button><span>${esc(c.text)}</span></div>`).join('')
-    + (cues.length > max ? `<p class="hint">Showing the first ${max} lines.</p>` : ''); }
+    + (cues.length > max ? `<p class="hint">Showing the first ${max} lines.</p>` : ''); showClear(); }
+function showClear(){ $('subClear').hidden = !cues.length; $('newRow').hidden = !(videoName || cues.length || scenes.length || intro || outro); }
+function clearSubs(){ subRaw = ''; cues = []; lastNow = -1; $('subFile').value = ''; $('subPaste').value = ''; $('innerInfo').textContent = ''; $('sttInfo').textContent = ''; renderCues(); }
+$('subClear').onclick = () => { if(busy) return toast('Wait, still working');
+  if(!confirmInline('subClear', 'Clear subtitles?')) return; clearSubs(); save(); toast('Subtitles cleared'); };
+$('newMovie').onclick = () => { if(busy) return toast('Wait, still working');
+  if(!confirmInline('newMovie', 'Clear everything?')) return;
+  clearSubs();
+  if(vid.src){ vid.pause(); URL.revokeObjectURL(vid.src); vid.removeAttribute('src'); vid.load(); }
+  videoFile = null; videoName = ''; $('videoFile').value = ''; vid.hidden = true; $('bar').hidden = true; $('keysHint').hidden = true;
+  $('vidHint').textContent = 'Open the movie from your phone. It stays on your phone and is not uploaded.'; $('sttTo').value = '';
+  scenes.forEach(dropMedia); scenes = []; lastCapture = 0; intro = ''; outro = '';
+  for(const k of Object.keys(voiceStore)){ if(voiceStore[k].url) URL.revokeObjectURL(voiceStore[k].url); delete voiceStore[k]; }
+  $('pMovie').value = ''; $('sayPaste').value = ''; $('sayInfo').textContent = ''; $('aiAnswer').value = ''; $('allInfo').textContent = '';
+  lastVideo = null; shOther = null; $('shFile').value = ''; shortsMade(); shortsUnload(); shortsDrop(); shortsSave(); $('shInfo').textContent = '';
+  renderScenes(); save(); toast('Ready for a new movie'); };
 function textIn(s, e){ return cues.filter(c => c.e > s && c.s < e).map(c => c.text).join(' '); }
 
 $('subFile').onchange = async e => { const f = e.target.files[0]; if(!f) return; loadSubs(await f.text()); };
@@ -316,17 +379,24 @@ $('cues').onclick = e => { const b = e.target.closest('button[data-t]'); if(b &&
 $('videoFile').onchange = e => { const f = e.target.files[0]; if(!f) return;
   if(vid.src) URL.revokeObjectURL(vid.src);
   videoFile = f; vid.src = URL.createObjectURL(f); vid.hidden = false; $('bar').hidden = false; $('keysHint').hidden = false;
-  videoName = f.name; $('vidHint').textContent = f.name; save(); };
+  videoName = f.name; $('vidHint').textContent = f.name; showClear(); save(); };
 vid.addEventListener('loadedmetadata', () => toast('Video ready: ' + fmt(vid.duration)));
 vid.addEventListener('error', () => toast('This browser cannot play this video file. Try an MP4.'));
 let lastNow = -1;
 vid.addEventListener('timeupdate', () => { $('clock').textContent = fmt(vid.currentTime); $('bPlay').textContent = vid.paused ? 'Play' : 'Pause';
   const t = vid.currentTime; let i = -1; for(let k = 0; k < cues.length; k++){ if(cues[k].s <= t) i = k; else break; }
   if(i !== lastNow){ $('cues').querySelector('.now')?.classList.remove('now'); const el = $('cues').querySelector(`[data-i="${i}"]`);
-    if(el){ el.classList.add('now'); if(!vid.paused) el.scrollIntoView({block:'nearest'}); } lastNow = i; } });
+    if(el){ el.classList.add('now'); if(!vid.paused && !player) cueScroll(el); } lastNow = i; } });
+// scroll only the subtitle list, never the page, so the screen does not jump while you watch
+function cueScroll(el){ const box = $('cues'), b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+  if(r.top < b.top) box.scrollTop -= b.top - r.top; else if(r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom; }
+// while Preview or Export uses the movie, dim the player on the left so only one video seems to play
+const vidNote = document.createElement('p'); vidNote.className = 'hint'; vidNote.hidden = true;
+vidNote.textContent = 'The preview on the right is using this video. Press Stop there to use it here again.'; vid.after(vidNote);
+function vidBusy(on){ vid.classList.toggle('busy', on); vidNote.hidden = !on || vid.hidden; }
 vid.addEventListener('play', () => $('bPlay').textContent = 'Pause');
 vid.addEventListener('pause', () => $('bPlay').textContent = 'Play');
-const togglePlay = () => vid.paused ? vid.play().catch(()=>{}) : vid.pause();
+const togglePlay = () => player ? toast('Press Stop in the preview first') : vid.paused ? vid.play().catch(()=>{}) : vid.pause();
 $('bPlay').onclick = togglePlay;
 $('bBack').onclick = () => vid.currentTime = Math.max(0, vid.currentTime - 5);
 $('bFwd').onclick = () => vid.currentTime = vid.currentTime + 5;
@@ -343,7 +413,7 @@ function addHere(){
   toast('Scene added at ' + fmt(t)); }
 
 document.addEventListener('keydown', e => {
-  if(e.target.closest('input,textarea,select') || e.ctrlKey || e.metaKey || e.altKey || !vid.src) return;
+  if(e.target.closest('input,textarea,select') || e.ctrlKey || e.metaKey || e.altKey || !vid.src || player) return;
   const k = e.key.toLowerCase();
   if(k === 'c'){ e.preventDefault(); addHere(); }
   else if(k === 'k' || k === ' '){ e.preventDefault(); togglePlay(); }
@@ -442,7 +512,7 @@ function mediaHTML(sc){
   return `<div class="media">${sc.media.kind === 'clip' ? `<video src="${sc.media.url}" controls muted loop playsinline></video>` : `<img src="${sc.media.url}" alt="">`}${tag}</div>`; }
 function kindName(k){ return k === 'gif' ? 'GIF' : k === 'clip' ? 'clip' : 'screenshot'; }
 
-function renderScenes(){
+function renderScenes(){ showClear();
   $('sceneCount').textContent = scenes.length ? scenes.length + ' scenes' : '';
   if(!scenes.length){ $('scenes').innerHTML = `<div class="empty-media">No scenes yet. Tap "Auto pick", ask AI, or play the video and tap "+ Scene here".</div>`; return; }
   $('scenes').innerHTML = scenes.map((sc, i) => `
@@ -485,7 +555,8 @@ $('scenes').addEventListener('click', async e => {
   if(a === 'del'){ dropMedia(sc); scenes.splice(i,1); renderScenes(); save(); }
   else if(a === 'up' && i > 0){ [scenes[i-1], scenes[i]] = [scenes[i], scenes[i-1]]; renderScenes(); save(); }
   else if(a === 'down' && i < scenes.length-1){ [scenes[i+1], scenes[i]] = [scenes[i], scenes[i+1]]; renderScenes(); save(); }
-  else if(a === 'play'){ if(!vid.src) return toast('Open the video first'); vid.currentTime = sc.s; vid.play().catch(()=>{}); vid.scrollIntoView({block:'center'}); }
+  else if(a === 'play'){ if(!vid.src) return toast('Open the video first'); if(player && !player.rec) pvStop(); else if(player) return toast('Wait, the video is being exported');
+    vid.muted = false; vid.currentTime = sc.s; vid.play().catch(()=>{}); vid.scrollIntoView({block:'center'}); }
   else if(a === 'here'){ if(!vid.src) return toast('Open the video first'); sc.shot = vid.currentTime; if(sc.shot < sc.s) sc.s = sc.shot; if(sc.shot > sc.e) sc.e = sc.shot; sc.text = textIn(sc.s, sc.e); renderScenes(); save(); toast('Picture time set to ' + fmt(sc.shot)); }
   else if(a === 'addcut'){ if(!vid.src) return toast('Open the video first'); const t = vid.currentTime; sc.cuts = [...(sc.cuts || []), t].sort((x, y) => x - y);
     if(t < sc.s) sc.s = t; if(t > sc.e) sc.e = t; sc.text = textIn(sc.s, sc.e); renderScenes(); save(); toast(`Shot ${sc.cuts.length} added at ${fmt(t)}`); }
@@ -559,16 +630,20 @@ async function clip(t, len){
   await stopped; clearTimeout(guard); cancelAnimationFrame(raf); vid.muted = wasMuted; stream.getTracks().forEach(tr => tr.stop());
   return {blob: new Blob(parts, {type: mime.split(';')[0]}), ext: mime.includes('mp4') ? 'mp4' : 'webm'}; }
 
-$('makeAll').onclick = async () => {
+let stopAll = false;
+async function makeAll(){
   if(!scenes.length) return toast('Add scenes first'); if(!vid.src) return toast('Open the video first'); if(busy) return;
-  busy = true; const kind = $('allKind').value; const p = $('prog'); p.hidden = false; let ok = 0;
-  for(let i = 0; i < scenes.length; i++){ scenes[i].kind = kind; $('allInfo').textContent = `Making ${i+1} of ${scenes.length}…`;
+  busy = true; stopAll = false; const btn = $('makeAll'); btn.textContent = '■ Stop making'; btn.onclick = () => { stopAll = true; btn.disabled = true; btn.textContent = 'Stopping…'; };
+  const kind = $('allKind').value; const p = $('prog'); p.hidden = false; let ok = 0, i = 0;
+  try { for(; i < scenes.length && !stopAll; i++){ scenes[i].kind = kind; $('allInfo').textContent = `Making ${i+1} of ${scenes.length}…`;
     p.firstElementChild.style.width = (i / scenes.length * 100) + '%';
     if(await makeOne(scenes[i], i)) ok++;
     const card = $('scenes').querySelector(`[data-id="${scenes[i].id}"]`);
-    if(card){ const m = card.querySelector('.empty-media, .media'); if(m) m.outerHTML = mediaHTML(scenes[i]); card.querySelector('[data-a=dl]').disabled = !scenes[i].media; card.querySelector('[data-f=kind]').value = kind; } }
+    if(card){ const m = card.querySelector('.empty-media, .media'); if(m) m.outerHTML = mediaHTML(scenes[i]); card.querySelector('[data-a=dl]').disabled = !scenes[i].media; card.querySelector('[data-f=kind]').value = kind; } } }
+  finally { btn.onclick = makeAll; btn.disabled = false; btn.textContent = 'Make for all scenes'; busy = false; }
   p.firstElementChild.style.width = '100%'; setTimeout(() => p.hidden = true, 800);
-  $('allInfo').textContent = `Done: ${ok} of ${scenes.length} made.` + madeVsVideo(kind); busy = false; save(); };
+  $('allInfo').textContent = (stopAll ? `Stopped: ${ok} of ${scenes.length} made.` : `Done: ${ok} of ${scenes.length} made.`) + madeVsVideo(kind); save(); };
+$('makeAll').onclick = makeAll;
 
 // ---------- GIF encoder (no library) ----------
 function encodeGIF(frames, w, h, delay){
@@ -854,9 +929,11 @@ function split(g, t, S){
   const tl = textBlock((g.sc.title || 'Scene ' + (g.i + 1)).toUpperCase(), '400 46px Anton', x, 262, 410, 50, '#fff');
   cx.restore();
   const say = wordsOf(g.text).map(clean).join(' '); const shown = say.slice(0, Math.ceil(say.length * Math.min(1, t / (g.dur * .8))));
-  const lines = wrapWords(wordsOf(shown), '600 27px Inter', 410).slice(0, 8);
-  cx.fillStyle = '#e8dcdf'; lines.forEach((l, i) => cx.fillText(l.join(' '), x, 262 + tl * 50 + 30 + i * 38));
-  if(shown.length < say.length && Math.floor(t * 3) % 2 === 0){ const last = lines[lines.length - 1] || []; cx.fillRect(x + cx.measureText(last.join(' ')).width + 4, 262 + tl * 50 + 4 + (lines.length - 1) * 38, 3, 32); }
+  // keep the story above the scene dots: show only the lines that fit, newest at the bottom as the text types in
+  const top = 262 + tl * 50 + 30, fit = Math.max(1, Math.floor((582 - top) / 38) + 1);
+  const lines = wrapWords(wordsOf(shown), '600 27px Inter', 410).slice(-fit);
+  cx.fillStyle = '#e8dcdf'; lines.forEach((l, i) => cx.fillText(l.join(' '), x, top + i * 38));
+  if(shown.length < say.length && Math.floor(t * 3) % 2 === 0){ const last = lines[lines.length - 1] || []; cx.fillRect(x + cx.measureText(last.join(' ')).width + 4, top - 26 + (lines.length - 1) * 38, 3, 32); }
   const n = scenes.length; for(let i = 0; i < Math.min(n, 14); i++){ cx.fillStyle = i <= g.i ? RED : 'rgba(255,255,255,.2)'; cx.beginPath(); cx.arc(x + 12 + i * 28, 612, 9, 0, 7); cx.fill(); }
   cx.font = '700 22px Inter'; cx.fillStyle = '#b9aab0'; cx.fillText(fmt(g.sc.s) + ' – ' + fmt(g.sc.e), x, 660);
   bar(S, g, t); }
@@ -944,7 +1021,11 @@ function drawTrans(kind, p){
 
 let player = null;   // {S, T, playing, rate, i, ready, gen, rec, last, raf}
 const pvAudio = new Audio(); let pvNode = null;
-function audioOut(){ getMix(); if(!pvNode){ pvNode = mixCtx.createMediaElementSource(pvAudio); pvNode.connect(mixDest); pvNode.connect(mixCtx.destination); } }
+function audioOut(){ getMix(); if(!pvNode){ pvNode = mixCtx.createMediaElementSource(pvAudio); pvNode.connect(mixDest); pvNode.connect(spkOut()); } }
+let spkGain = null, pvMuted = false;
+function spkOut(){ getMix(); if(!spkGain){ spkGain = mixCtx.createGain(); spkGain.gain.value = pvMuted ? 0 : 1; spkGain.connect(mixCtx.destination); } return spkGain; }
+$('pvMute').onclick = () => { pvMuted = !pvMuted; spkOut().gain.value = pvMuted ? 0 : 1;
+  $('pvMute').textContent = pvMuted ? '🔇 Muted' : '🔊 Sound on'; $('pvMute').classList.toggle('go', pvMuted); };
 const segAt = (S, T) => { let i = 0; while(i < S.length - 1 && S[i + 1].at <= T) i++; return i; };
 const hasMovie = () => vid.src && vid.videoWidth;
 const cutAt = (g, t) => g.cuts && g.cuts.length > 1 ? Math.min(g.cuts.length - 1, Math.max(0, Math.floor(t / (g.dur / g.cuts.length)))) : 0;
@@ -972,7 +1053,7 @@ async function pvLoad(i, seq){
 // keep the movie clip and the voice in step with the clock
 function pvMedia(force){
   const P = player; if(!P || !P.ready) return; const g = P.S[P.i];
-  if(g.sc && g.sc.kind !== 'shot' && hasMovie()){ vid.playbackRate = P.rate; if(P.playing){ if(vid.paused) vid.play().catch(() => {}); } else vid.pause(); }
+  if(g.sc && g.sc.kind !== 'shot' && hasMovie()){ vid.muted = true; vid.playbackRate = P.rate; if(P.playing){ if(vid.paused) vid.play().catch(() => {}); } else vid.pause(); }
   pvVoice(force); }
 function pvVoice(force){
   const P = player, g = P.S[P.i], v = g.voice, t = P.T - g.at - (g.pre || 0);
@@ -1028,7 +1109,8 @@ function pvUI(){
   let where = ''; if(P){ const g = P.S[segAt(P.S, T)]; where = g.type === 'intro' ? 'Intro' : g.type === 'outro' ? 'Outro' : 'Scene ' + (g.i + 1) + ' of ' + scenes.length; }
   $('pvWhere').textContent = where;
   for(const id of ['vPlay', 'pvSeek', 'pvBack', 'pvFwd', 'pvPrev', 'pvNext', 'pvRate', 'vExport']) $(id).disabled = rec;
-  const p = $('vProg'); p.hidden = !rec; if(rec) p.firstElementChild.style.width = (T / P.S.total * 100) + '%'; }
+  const p = $('vProg'); p.hidden = !rec; if(rec) p.firstElementChild.style.width = (T / P.S.total * 100) + '%';
+  vidBusy(!!P); }
 
 async function exportVideo(){
   if(player && player.rec) return; if(!scenes.length) return toast('Add scenes first');
@@ -1048,7 +1130,8 @@ async function exportVideo(){
   const blob = new Blob(parts, {type: mime.split(';')[0]}); const ext = mime.includes('mp4') ? 'mp4' : 'webm';
   lastVideo = {blob, name: (slug(movieName()) || 'movie') + '-explained-' + $('vStyle').value + '.' + ext};
   $('vInfo').textContent = `Video ready: ${fmt(P.S.total)}, ${(blob.size / 1048576).toFixed(1)} MB.`;
-  saveFile(lastVideo.name, blob); }
+  lastVideo.total = P.S.total; lastVideo.marks = P.S.map(g => ({t: g.at, big: true, title: g.sc?.title || ''}));
+  shortsMade(); saveFile(lastVideo.name, blob); }
 let lastVideo = null;
 $('pvSeek').addEventListener('pointerdown', () => dragging = true);
 addEventListener('pointerup', () => dragging = false);
@@ -1386,6 +1469,216 @@ function freeSpeech(){ sttWorkers.splice(0).forEach(w => w?.terminate());
   const f = ffP; ffP = null; f?.then(box => box.ff.terminate(), () => {}).catch(() => {}); }
 $('sttStopBtn').onclick = () => { sttStop = true; };
 vid.addEventListener('loadedmetadata', () => { if(!$('sttTo').value) $('sttTo').value = fmt(vid.duration); });
+
+// ---------- shorts maker: cut a long video into 9:16 videos ----------
+// It has its own hidden <video>, so it never moves the movie player or the preview.
+const shVid = document.createElement('video'); shVid.playsInline = true; shVid.preload = 'auto';
+const shCv = $('shCv'), sc2 = shCv.getContext('2d');
+const SW = 1080, SH = 1920, SH_MAX = 180;            // drawn in 1080 x 1920 units; Shorts can be up to 3 minutes
+const SHORTS_KEY = 'mes.shorts';
+let shorts = [];                                     // {id, s, e, title, media?}
+let shCur = null, shBlob = null, shLoading = null, shDur = 0, shOther = null, shRec = null, shRaf = 0, shEnd = Infinity, shStopAll = false, shOut = null, shSpk = null;
+const shBlobNow = () => ({open: videoFile, made: lastVideo?.blob, file: shOther})[$('shSrc').value] || null;
+
+function shortsSave(){ try{ localStorage.setItem(SHORTS_KEY, JSON.stringify({src: $('shSrc').value, len: $('shLen').value, n: $('shN').value, fit: $('shFit').value, pos: $('shPos').value, size: $('shSize').value,
+  title: $('shTitle').checked, part: $('shPart').checked, caps: $('shCaps').checked, list: $('shSrc').value === 'open' ? shorts.map(({id, s, e, title}) => ({id, s, e, title})) : []})); }catch(e){} }
+function shortsRestore(){ let d = null; try{ d = JSON.parse(localStorage.getItem(SHORTS_KEY) || 'null'); }catch(e){}
+  if(d){ for(const [k, id] of [['len', 'shLen'], ['n', 'shN'], ['fit', 'shFit'], ['pos', 'shPos'], ['size', 'shSize']]) if(d[k] != null) $(id).value = d[k];
+    for(const [k, id] of [['title', 'shTitle'], ['part', 'shPart'], ['caps', 'shCaps']]) if(d[k] != null) $(id).checked = d[k];
+    if(Array.isArray(d.list)) shorts = d.list; }
+  shLook(); renderShorts(); }
+function shortsDrop(){ shorts.forEach(dropMedia); shorts = []; shCur = null; renderShorts(); }
+function shortsUnload(){ shPause(); if(shVid.src){ URL.revokeObjectURL(shVid.src); shVid.removeAttribute('src'); shVid.load(); }
+  shBlob = null; shLoading = null; shDur = 0; $('shSeek').value = 0; $('shNow').textContent = $('shTotal').textContent = '0:00'; sc2.setTransform(1, 0, 0, 1, 0, 0); sc2.clearRect(0, 0, shCv.width, shCv.height); }
+// the exported video is ready: offer it here, and use it unless shorts are already being cut from something else
+function shortsMade(){ const o = $('shSrc').querySelector('[value=made]'); o.disabled = !lastVideo; o.textContent = lastVideo ? 'My exported video' : 'My exported video (export it first)';
+  if(lastVideo && !shorts.length) $('shSrc').value = 'made';
+  if(!lastVideo && $('shSrc').value === 'made') $('shSrc').value = 'open';
+  $('shFile').hidden = $('shSrc').value !== 'file'; }
+
+// load the chosen video; resolves true when it can be shown
+function shReady(){
+  const b = shBlobNow();
+  if(!b){ toast($('shSrc').value === 'file' ? 'Choose the video file first' : 'Open the video first'); return Promise.resolve(false); }
+  if(b === shBlob && shLoading) return shLoading;
+  shortsUnload(); shBlob = b;
+  return shLoading = (async () => {
+    shVid.src = URL.createObjectURL(b);
+    const ok = await new Promise(r => { shVid.onloadeddata = () => r(true); shVid.onerror = () => r(false); });
+    if(b !== shBlob) return false;
+    if(!ok || !shVid.videoWidth){ shBlob = null; shLoading = null; toast('This browser cannot play this video file. Try an MP4.'); return false; }
+    // recorded videos may not know their own length until the end has been read
+    if(!isFinite(shVid.duration)) await shSeekTo(1e7);
+    shDur = isFinite(shVid.duration) ? shVid.duration : lastVideo?.blob === b ? lastVideo.total : shVid.currentTime;
+    await shSeekTo(0); $('shSeek').max = shDur; $('shTotal').textContent = fmt(shDur); await fontsReady(); shDraw(); return true; })(); }
+function shSeekTo(t){ return new Promise(res => { const done = () => { shVid.removeEventListener('seeked', done); clearTimeout(to); res(); };
+  const to = setTimeout(done, 4000); shVid.addEventListener('seeked', done); shVid.currentTime = Math.max(0, shDur ? Math.min(t, shDur - .05) : t); }); }
+
+// good places to cut: {t, big, title}. big = a new scene starts here, small = a new line of speech
+function shMarks(){
+  const src = $('shSrc').value;
+  if(src === 'made') return lastVideo.marks;
+  if(src !== 'open') return [];
+  const m = cues.map((c, i) => ({t: Math.max(0, c.s - Math.min(.25, Math.max(0, c.s - (i ? cues[i - 1].e : 0)) / 2))}));
+  for(const x of scenes) m.push({t: x.s, big: true, title: x.title});
+  return m.sort((a, b) => a.t - b.t); }
+function shSnap(marks, t, tol, min){
+  let best = null, bd = Infinity;
+  for(const m of marks){ const d = Math.abs(m.t - t); if(d > tol || m.t <= min) continue; const cost = m.big ? d * .4 : d; if(cost < bd){ bd = cost; best = m.t; } }
+  return best ?? t; }
+function shCut(D, len, count, marks){
+  const out = [], tol = len * .3;
+  const endFor = s => { const e = Math.min(shSnap(marks, s + len, tol, s + 3), s + SH_MAX, D); return D - e < Math.min(5, tol) && D - s <= SH_MAX ? D : e; };
+  if(count === 'all'){ let s = 0; while(D - s > 1){ const e = endFor(s); out.push({s, e}); s = e; } return out; }
+  const big = marks.filter(m => m.big && m.t < D - 3), n = Math.max(1, Math.min(+count, Math.ceil(D / len)));
+  const starts = big.length >= n ? Array.from({length: n}, (_, i) => big[Math.floor(i * big.length / n)].t)
+    : Array.from({length: n}, (_, i) => i ? shSnap(marks, i * D / n, tol, 0) : 0);
+  for(const s0 of starts){ const s = Math.max(s0, out.length ? out[out.length - 1].e : 0); if(D - s > 3) out.push({s, e: endFor(s)}); }
+  return out; }
+const shTitleAt = (marks, s) => { let t = ''; for(const m of marks){ if(m.t > s + .5) break; if(m.big) t = m.title || ''; } return /^Scene at /.test(t) ? '' : t; };
+function shName(){ return $('shSrc').value === 'file' && shOther ? shOther.name.replace(/\.[^.]+$/, '').replace(/[._]+/g, ' ') : movieName(); }
+
+$('shAuto').onclick = async () => {
+  if(shRec) return toast('Wait, still working');
+  if(shorts.length && !confirmInline('shAuto', 'Replace shorts?')) return;
+  if(!await shReady()) return;
+  const marks = shMarks(), all = $('shN').value === 'all';
+  shorts.forEach(dropMedia);
+  shorts = shCut(shDur, +$('shLen').value, $('shN').value, marks).map(x => ({id: 'sh' + (nid++), ...x, title: (!all && shTitleAt(marks, x.s)) || shName()}));
+  renderShorts(); shortsSave(); $('shInfo').textContent = `${shorts.length} shorts cut. Watch them, change the title or times, then make them.`;
+  if(shorts.length) shShow(shorts[0]); };
+$('shAdd').onclick = async () => {
+  if(shRec) return toast('Wait, still working'); if(!await shReady()) return; shPause();
+  const s = shVid.currentTime, e = Math.min(shDur, s + +$('shLen').value); if(e - s < 1) return toast('Too close to the end of the video');
+  const x = {id: 'sh' + (nid++), s, e, title: shTitleAt(shMarks(), s) || shName()};
+  shorts.push(x); shorts.sort((a, b) => a.s - b.s); shCur = x; renderShorts(); shortsSave(); shDraw(); toast('Short added at ' + fmt(s)); };
+
+// ---- drawing ----
+const shA = document.createElement('canvas'), shB = document.createElement('canvas'); shA.width = 27; shA.height = 48; shB.width = 216; shB.height = 384;
+const shAx = shA.getContext('2d'), shBx = shB.getContext('2d'); shBx.imageSmoothingQuality = 'high';
+const SH_FONT = 'Anton, Impact, "Nirmala UI", "Noto Sans Devanagari", sans-serif', SH_CAP = 'Inter, "Nirmala UI", "Noto Sans Devanagari", sans-serif';
+// text with a black edge, centred; shrinks until it fits in maxLines. y is the bottom of the last line when up is true, else the top of the first
+function shText(text, weight, size, family, y, maxLines, color, up){
+  const words = wordsOf(text); let lines;
+  for(;; size -= 6){ sc2.font = `${weight} ${size}px ${family}`; lines = []; let cur = '';
+    for(const w of words){ const n = cur ? cur + ' ' + w : w; if(cur && sc2.measureText(n).width > 940){ lines.push(cur); cur = w; } else cur = n; } if(cur) lines.push(cur);
+    if(size <= 40 || (lines.length <= maxLines && lines.every(l => sc2.measureText(l).width <= 960))) break; }
+  const lh = size * 1.22, top = up ? y - (lines.length - 1) * lh : y + size; sc2.textAlign = 'center'; sc2.textBaseline = 'alphabetic'; sc2.lineJoin = 'round'; sc2.lineWidth = size * .2; sc2.strokeStyle = '#000'; sc2.fillStyle = color;
+  lines.forEach((l, i) => { sc2.strokeText(l, SW / 2, top + i * lh); sc2.fillText(l, SW / 2, top + i * lh); });
+  return top - size; }
+function shDraw(){
+  const vw = shVid.videoWidth, vh = shVid.videoHeight; if(!vw || shVid.readyState < 2) return;
+  const w = +$('shSize').value; if(shCv.width !== w && !shRec){ shCv.width = w; shCv.height = w * 16 / 9; }
+  sc2.setTransform(shCv.width / SW, 0, 0, shCv.width / SW, 0, 0);
+  const fit = $('shFit').value, kFill = Math.max(SW / vw, SH / vh), kWhole = Math.min(SW / vw, SH / vh), k = fit === 'fill' ? kFill : fit === 'big' ? Math.min(kFill, kWhole * 1.6) : kWhole;
+  const dw = vw * k, dh = vh * k, y = (SH - dh) / 2;
+  if(dw < SW - 1 || dh < SH - 1){ // tiny copy, stretched back up in two steps: a cheap blur that slow computers can record live
+    const q = Math.max(27 / vw, 48 / vh); shAx.drawImage(shVid, (27 - vw * q) / 2, (48 - vh * q) / 2, vw * q, vh * q); shBx.drawImage(shA, 0, 0, 216, 384);
+    sc2.drawImage(shB, 0, 0, SW, SH); sc2.fillStyle = 'rgba(0,0,0,.45)'; sc2.fillRect(0, 0, SW, SH); }
+  sc2.drawImage(shVid, (SW - dw) * (dw > SW ? +$('shPos').value : .5), y, dw, dh);
+  const t = shVid.currentTime, i = shorts.indexOf(shCur);
+  const title = shCur && $('shTitle').checked ? (shCur.title || '').trim() : '', part = i >= 0 && $('shPart').checked;
+  // the app buttons cover the top edge, the right edge and the bottom fifth, so text stays between them
+  const above = y > 560;
+  let top = above ? y - 50 : 200;
+  if(title) top = above ? shText(title.toUpperCase(), 400, 104, SH_FONT, top, 3, '#fff', true) : shText(title.toUpperCase(), 400, 104, SH_FONT, part ? 270 : 180, 3, '#fff');
+  if(part){ const s = 'PART ' + (i + 1); sc2.font = `400 56px ${SH_FONT}`; sc2.textAlign = 'center'; const pw = sc2.measureText(s).width + 56, py = above ? top - (title ? 100 : 60) : 170;
+    sc2.fillStyle = RED; sc2.beginPath(); sc2.roundRect((SW - pw) / 2, py, pw, 80, 16); sc2.fill(); sc2.fillStyle = '#fff'; sc2.textBaseline = 'middle'; sc2.fillText(s, SW / 2, py + 43); }
+  if($('shCaps').checked && $('shSrc').value === 'open'){ const c = cues.find(c => c.s <= t && c.e > t);
+    if(c){ const ws = wordsOf(c.text), n = Math.ceil(ws.length / 5), j = Math.min(n - 1, Math.floor((t - c.s) / (c.e - c.s) * n)), per = Math.ceil(ws.length / n);
+      shText(ws.slice(j * per, j * per + per).join(' '), 800, 68, SH_CAP, Math.min(1330, Math.max(1290, y + dh + 40)), 2, YEL); } } }
+
+// ---- playing ----
+function shAudio(){ getMix(); if(!shOut){ shOut = mixCtx.createMediaStreamDestination(); shSpk = mixCtx.createGain(); shSpk.connect(mixCtx.destination);
+  const n = mixCtx.createMediaElementSource(shVid); n.connect(shOut); n.connect(shSpk); } return mixCtx.resume().catch(() => {}); }
+function shUI(){ $('shNow').textContent = fmt(shVid.currentTime); if(!shSeeking) $('shSeek').value = shVid.currentTime; $('shPlay').textContent = shVid.paused ? '▶ Play' : '❚❚ Pause'; }
+function shTick(){ shRaf = 0; shDraw(); shUI(); shCheckEnd(); if(!shVid.paused) shRaf = requestAnimationFrame(shTick); }
+function shCheckEnd(){ if(shVid.currentTime < shEnd && !shVid.ended) return; if(shRec) shRec.finish(); else if(!shVid.paused) shPause(); }
+shVid.addEventListener('timeupdate', shCheckEnd); shVid.addEventListener('ended', shCheckEnd);
+function shPause(){ shVid.pause(); cancelAnimationFrame(shRaf); shRaf = 0; shEnd = Infinity; shUI(); }
+async function shPlayTo(end){ if(player && !player.rec) pvStop(); vid.pause(); await shAudio(); shSpk.gain.value = shRec ? 0 : 1; shEnd = end; await shVid.play(); if(!shRaf) shRaf = requestAnimationFrame(shTick); }
+async function shShow(x, play){ shPause(); shCur = x; await shSeekTo(x.s); shDraw(); shUI(); if(play) await shPlayTo(x.e).catch(() => {}); }
+let shSeeking = false;
+$('shPlay').onclick = async () => { if(shRec) return; if(!shVid.paused) return shPause(); if(await shReady()) shPlayTo(Infinity).catch(() => toast('The video would not play')); };
+$('shSeek').addEventListener('pointerdown', () => shSeeking = true); addEventListener('pointerup', () => shSeeking = false);
+async function shGo(t){ if(shRec || !await shReady()) return; if(!shVid.paused) shPause(); await shSeekTo(t); shDraw(); shUI(); }
+$('shSeek').oninput = () => shGo(+$('shSeek').value);
+$('shBack').onclick = () => shGo(shVid.currentTime - 5);
+$('shFwd').onclick = () => shGo(shVid.currentTime + 5);
+$('vPlay').addEventListener('click', () => { if(!shRec) shPause(); });
+
+// ---- list ----
+function renderShorts(){
+  $('shCount').textContent = shorts.length ? shorts.length + (shorts.length === 1 ? ' short' : ' shorts') : ''; $('shAllRow').hidden = !shorts.length; $('shZip').disabled = !shorts.some(x => x.media);
+  $('shList').innerHTML = shorts.map((x, i) => `<article class="scene" data-id="${x.id}">
+    <div class="shead"><span class="num">${i + 1}</span><input data-f="title" value="${esc(x.title || '')}" placeholder="Title on the video" aria-label="Title of short ${i + 1}"></div>
+    <div class="row"><label>From <input class="t" data-f="s" value="${fmtMs(x.s)}"></label><label>To <input class="t" data-f="e" value="${fmtMs(x.e)}"></label><span class="hint">${Math.round(x.e - x.s)} s</span>
+      <button class="sm" data-a="s">Start = now</button><button class="sm" data-a="e">End = now</button></div>
+    <div class="row"><button class="sm" data-a="watch">▶ Watch</button><button class="sm go" data-a="make">${x.media ? 'Make again' : 'Make short'}</button><button class="sm" data-a="dl" ${x.media ? '' : 'disabled'}>Download</button><button class="sm" data-a="del">Delete</button></div></article>`).join(''); }
+function shSet(x, f, t){
+  if(isNaN(t)) return toast('Write the time like 1:05');
+  const s = f === 's' ? t : x.s, e = Math.min(f === 'e' ? t : x.e, shDur || Infinity);
+  if(!(s >= 0 && e - s >= 1)) return toast('The end must be after the start'); if(e - s > SH_MAX + .5) return toast('A short can be 3 minutes at most');
+  x.s = s; x.e = e; dropMedia(x); return true; }
+$('shList').addEventListener('change', e => { const x = shorts.find(o => o.id === e.target.closest('[data-id]')?.dataset.id), f = e.target.dataset.f; if(!x || !f) return;
+  if(shRec){ renderShorts(); return toast('Wait, still working'); }
+  if(f === 'title'){ x.title = e.target.value; dropMedia(x); shDraw(); } else shSet(x, f, parseT(e.target.value));
+  renderShorts(); shortsSave(); });
+$('shList').addEventListener('click', async e => { const b = e.target.closest('button[data-a]'); if(!b) return; const x = shorts.find(o => o.id === b.closest('[data-id]').dataset.id), a = b.dataset.a; if(!x) return;
+  if(a === 'dl') return saveFile(shFileName(x), x.media.blob);
+  if(shRec) return toast('Wait, still working');
+  if(a === 'del'){ dropMedia(x); shorts = shorts.filter(o => o !== x); if(shCur === x) shCur = null; renderShorts(); shortsSave(); return shDraw(); }
+  if(!await shReady()) return;
+  if(a === 'watch') shShow(x, true);
+  else if(a === 'make') shMake([x], true);
+  else { shPause(); if(shSet(x, a, shVid.currentTime)){ shCur = x; renderShorts(); shortsSave(); shDraw(); } } });
+
+// ---- making (plays each short once and records the tall canvas) ----
+function shFileName(x){ return (slug(shName()) || 'video') + '-short-' + String(shorts.indexOf(x) + 1).padStart(2, '0') + '.' + x.media.ext; }
+function shMime(){ const m = 'video/mp4;codecs=avc1.640028,mp4a.40.2'; return window.MediaRecorder && MediaRecorder.isTypeSupported(m) ? m : pickMime(); }
+async function shRecord(x, mime){
+  shPause(); shCur = x; await shAudio(); await shSeekTo(x.s); shDraw();
+  const stream = shCv.captureStream(30); shOut.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+  const rec = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: shCv.width > 720 ? 10e6 : 6e6, audioBitsPerSecond: 160000}), parts = [];
+  rec.ondataavailable = e => e.data.size && parts.push(e.data);
+  let failed = null; const stopped = new Promise(r => { rec.onstop = r; rec.onerror = e => { failed = e.error || new Error('recording failed'); r(); }; });
+  shRec.finish = () => { shPause(); if(rec.state !== 'inactive') rec.stop(); };
+  // a hidden page stops drawing, so wait until the user comes back instead of recording a frozen picture
+  const vis = () => { if(rec.state === 'inactive') return; if(document.hidden){ shVid.pause(); if(rec.state === 'recording') rec.pause(); } else if(rec.state === 'paused'){ rec.resume(); shPlayTo(x.e).catch(shRec.finish); } };
+  document.addEventListener('visibilitychange', vis);
+  try { rec.start(500); await shPlayTo(x.e); await stopped; }
+  catch(e){ failed = e; shRec.finish(); }
+  finally { document.removeEventListener('visibilitychange', vis); stream.getVideoTracks().forEach(t => t.stop()); }
+  if(failed) throw failed; if(shStopAll) return false;
+  dropMedia(x); const blob = new Blob(parts, {type: mime.split(';')[0]}); x.media = {blob, ext: mime.includes('mp4') ? 'mp4' : 'webm', url: URL.createObjectURL(blob)}; return true; }
+const SH_LOCK = ['shSrc', 'shFile', 'shAuto', 'shFit', 'shPos', 'shTitle', 'shPart', 'shCaps', 'shSize', 'shSeek', 'shBack', 'shPlay', 'shFwd', 'shAdd', 'shZip', 'shClear'];
+async function shMake(list, save1){
+  if(busy || player?.rec) return toast('Wait, still working'); if(!list.length) return;
+  const mime = shMime(); if(!mime) return toast('This browser cannot record video');
+  busy = true; shStopAll = false; shRec = {finish(){}}; const btn = $('shMakeAll'), p = $('shProg'), total = list.reduce((a, x) => a + x.e - x.s, 0); p.hidden = false; btn.textContent = '■ Stop';
+  for(const id of SH_LOCK) $(id).disabled = true;
+  let done = 0, ok = 0, err = null;
+  const show = () => { const x = shCur, now = done + (list.includes(x) ? Math.min(x.e - x.s, Math.max(0, shVid.currentTime - x.s)) : 0);
+    p.firstElementChild.style.width = now / total * 100 + '%'; $('shInfo').textContent = `Making short ${Math.min(ok + 1, list.length)} of ${list.length} · ${Math.floor(now / total * 100)}% · ${timeLeft(total - now)}. Keep this screen open.`; };
+  const tick = setInterval(show, 500);
+  try { for(const x of list){ if(shStopAll) break; if(await shRecord(x, mime)){ ok++; done += x.e - x.s; } } }
+  catch(e){ console.error(e); err = e; }
+  finally { clearInterval(tick); shRec = null; busy = false; p.hidden = true; btn.textContent = 'Make all shorts'; for(const id of SH_LOCK) $(id).disabled = false; renderShorts(); }
+  $('shInfo').textContent = err ? 'Could not make it: ' + (err.message || err) : shStopAll ? `Stopped: ${ok} of ${list.length} made.` : save1 ? 'Short ready.' : `Done: ${ok} shorts ready. Tap Download all.`;
+  if(save1 && ok) saveFile(shFileName(list[0]), list[0].media.blob); }
+$('shMakeAll').onclick = async () => { if(shRec){ shStopAll = true; shRec.finish(); return; } if(await shReady()) shMake(shorts.slice()); };
+$('shZip').onclick = async () => { const files = shorts.filter(x => x.media).map(x => ({name: shFileName(x), data: x.media.blob})); if(files.length) saveFile((slug(shName()) || 'video') + '-shorts.zip', await makeZip(files)); };
+$('shClear').onclick = () => { if(!confirmInline('shClear', 'Clear shorts?')) return; shPause(); shortsDrop(); shortsSave(); $('shInfo').textContent = ''; shDraw(); };
+
+// ---- settings ----
+function shLook(){ $('shPosBox').hidden = $('shFit').value === 'whole'; }
+for(const id of ['shFit', 'shPos', 'shTitle', 'shPart', 'shCaps', 'shSize']) $(id).addEventListener(id === 'shPos' ? 'input' : 'change', () => { shLook(); shortsSave(); shDraw();
+  if(shorts.some(x => x.media)){ shorts.forEach(dropMedia); renderShorts(); $('shInfo').textContent = 'The look changed, so make the shorts again.'; } });
+for(const id of ['shLen', 'shN']) $(id).addEventListener('change', shortsSave);
+$('shSrc').onchange = () => { shortsUnload(); shortsDrop(); $('shInfo').textContent = ''; $('shFile').hidden = $('shSrc').value !== 'file'; shortsSave(); if(shBlobNow()) shReady(); };
+$('shFile').onchange = e => { const f = e.target.files[0]; if(!f) return; shOther = f; shortsDrop(); shReady(); };
+$('videoFile').addEventListener('change', () => { if($('shSrc').value === 'open' && !shRec) shortsUnload(); });
+shortsRestore();
 
 // ---------- start ----------
 function start(d){ if(d && d.scenes) restore(d); else { try{ restore(JSON.parse(localStorage.getItem(KEY) || 'null')); }catch(e){ renderScenes(); } } if(!scenes.length) renderScenes(); }
