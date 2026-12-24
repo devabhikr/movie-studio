@@ -187,6 +187,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     <div class="row">
       <label>Language <select id="pLang"><option value="Hindi">Hindi (हिंदी)</option><option value="Hinglish">Hinglish (Roman)</option><option value="English">English</option><option value="Urdu">Urdu (اردو)</option><option value="Bengali">Bengali (বাংলা)</option><option value="Marathi">Marathi (मराठी)</option><option value="Gujarati">Gujarati (ગુજરાતી)</option><option value="Punjabi">Punjabi (ਪੰਜਾਬੀ)</option><option value="Tamil">Tamil (தமிழ்)</option><option value="Telugu">Telugu (తెలుగు)</option><option value="Kannada">Kannada (ಕನ್ನಡ)</option><option value="Malayalam">Malayalam (മലയാളം)</option><option value="Odia">Odia (ଓଡ଼ିଆ)</option><option value="Bhojpuri">Bhojpuri (भोजपुरी)</option><option value="Nepali">Nepali (नेपाली)</option><option value="Spanish">Spanish (Español)</option><option value="Portuguese">Portuguese (Português)</option><option value="French">French (Français)</option><option value="Arabic">Arabic (العربية)</option><option value="Indonesian">Indonesian (Bahasa)</option><option value="Korean">Korean (한국어)</option><option value="Japanese">Japanese (日本語)</option></select></label>
       <label>Style <select id="pTone"><option value="fun">Fun and simple</option><option value="drama">Dramatic storyteller</option><option value="kids">For kids</option></select></label>
+      <label>Who tells it <select id="pTeller"><option value="viewer">A narrator, from outside</option><option value="hero">The hero ("I")</option><option value="heroine">The heroine ("I")</option><option value="movie">The movie itself ("I")</option></select></label>
       <label>Movie type <select id="pGenre"><option value="auto">AI decides</option><option value="crime">Thriller / crime</option><option value="action">Action / adventure</option><option value="family">Family / drama</option><option value="love">Love story</option><option value="comedy">Comedy</option><option value="horror">Horror</option><option value="scifi">Sci-fi / fantasy</option><option value="history">History / war</option></select></label>
       <label>Ending <select id="pEnd"><option value="full">Tell the full ending</option><option value="secret">Keep it secret</option></select></label>
     </div>
@@ -357,10 +358,10 @@ function toast(msg){ const el = $('toast'); el.textContent = msg; el.hidden = fa
 const KEY = 'mes.v1';
 function meta(){ return scenes.map(({id,title,s,e,shot,kind,text,say,cuts}) => ({id,title,s,e,shot,kind,text,say,cuts})); }
 let intro = '', outro = '';
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify({scenes:meta(), subRaw: subRaw.length < 1500000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value, range: $('rangeIn').value, cut: $('vCut').value, trans: $('vTrans').value, lang: $('pLang').value, tone: $('pTone').value, genre: $('pGenre').value, ending: $('pEnd').value})); }catch(e){} }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify({scenes:meta(), subRaw: subRaw.length < 1500000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value, range: $('rangeIn').value, cut: $('vCut').value, trans: $('vTrans').value, lang: $('pLang').value, tone: $('pTone').value, genre: $('pGenre').value, ending: $('pEnd').value, teller: $('pTeller').value})); }catch(e){} }
 function restore(d){ if(!d) return; if(d.subRaw){ subRaw = d.subRaw; cues = parseSubs(subRaw); renderCues(); }
   if(Array.isArray(d.scenes)) scenes = d.scenes.map(x => ({...x})); videoName = d.videoName || '';
-  intro = d.intro || ''; outro = d.outro || ''; if(d.style) $('vStyle').value = d.style; if(d.channel) $('vChannel').value = d.channel; if(d.movie) $('pMovie').value = d.movie; if(d.range) $('rangeIn').value = d.range; if(d.cut != null) $('vCut').value = d.cut; if(d.trans) $('vTrans').value = d.trans; if(d.lang) $('pLang').value = d.lang; if(d.tone) $('pTone').value = d.tone; if(d.genre) $('pGenre').value = d.genre; if(d.ending) $('pEnd').value = d.ending; if(d.target){ $('vTarget').value = d.target; } showTarget();
+  intro = d.intro || ''; outro = d.outro || ''; if(d.style) $('vStyle').value = d.style; if(d.channel) $('vChannel').value = d.channel; if(d.movie) $('pMovie').value = d.movie; if(d.range) $('rangeIn').value = d.range; if(d.cut != null) $('vCut').value = d.cut; if(d.trans) $('vTrans').value = d.trans; if(d.lang) $('pLang').value = d.lang; if(d.tone) $('pTone').value = d.tone; if(d.genre) $('pGenre').value = d.genre; if(d.ending) $('pEnd').value = d.ending; if(d.teller) $('pTeller').value = d.teller; if(d.target){ $('vTarget').value = d.target; } showTarget();
   if(videoName && scenes.length) $('vidHint').textContent = 'Open "' + videoName + '" again to make pictures and clips. Your scenes are kept.';
   renderScenes(); }
 
@@ -767,7 +768,7 @@ function langEnd(lang){
   if(lang === 'English') return '';
   const sc = lang === 'Hinglish' ? 'Hindi in Roman letters' : LANG_SCRIPT[lang];
   return `Remember: the narration must be in ${lang}${sc ? ' (' + sc + ')' : ''}, not English. Keep only the labels "Intro:", "Scene N:" and "Outro:" in English.`; }
-for(const id of ['pLang', 'pTone', 'pGenre', 'pEnd']) $(id).onchange = () => { save(); if(!$('pPreview').hidden && scenes.length){ const parts = renderParts(); $('pPreview').textContent = parts[0]; } };
+for(const id of ['pLang', 'pTone', 'pTeller', 'pGenre', 'pEnd']) $(id).onchange = () => { save(); if(!$('pPreview').hidden && scenes.length){ const parts = renderParts(); $('pPreview').textContent = parts[0]; } };
 const PART_MAX = 24000; // characters per prompt, so it fits in one AI chat message
 // sound notes like [Door Closes] and music marks tell the AI nothing about the story
 const cleanTalk = t => (t || '').replace(/\[[^\]]*\]|[♪♫]+/g, ' ').replace(/(^|\s)-(?=\s*(-|$))/g, ' ').replace(/\s+/g, ' ').trim();
@@ -803,6 +804,14 @@ function storyShape(n){
   if(n < 6) return '';
   const a = Math.ceil(n * .2), b = Math.floor(n * .7), span = (x, y) => x === y ? `scene ${x}` : `scenes ${x} to ${y}`;
   return `- Shape: ${span(1, a)} set up the main person, what they want and the problem. ${span(a + 1, b).replace(/^s/, 'S')} make the trouble grow. ${span(b + 1, n - 1).replace(/^s/, 'S')} hold the biggest twist and the climax. Scene ${n} shows how it settles. If the movie's big moment falls in another scene, follow the movie.\n`; }
+// who tells the story: a narrator who watched the movie and explains it, or a voice from inside it
+function tellerRule(){
+  const t = $('pTeller').value, lang = $('pLang').value, ex = (hi, ro) => lang === 'Hindi' ? ` For example: "${hi}"` : lang === 'Hinglish' ? ` For example: "${ro}"` : '';
+  const inside = who => `Narrator: ${who}, telling their own story as "I" to the viewer. Every line, the Intro and the Outro too, is in this one voice. Use the right verb gender for them. Say what they felt, feared and wanted. They only know what they saw or heard: for a scene they were not in, say how they found out later, or what they did not know at that time. If they are hiding something from the others, hint that they have a secret, and tell it only in the scene where it comes out.`;
+  if(t === 'hero') return inside('the main man in the movie (the hero)') + ex('मैं अपने काम से काम रखने वाला आदमी था। पर उस रात मेरे दरवाज़े पर कोई आया।', 'Main apne kaam se kaam rakhne wala aadmi tha. Par us raat mere darwaze par koi aaya.');
+  if(t === 'heroine') return inside('the main woman in the movie (the heroine)') + ex('मैं घर लौटी, तो सब कुछ गायब था। मुझे नहीं पता था कि असली मुसीबत अब शुरू होगी।', 'Main ghar lauti, to sab kuch gayab tha. Mujhe nahi pata tha ki asli museebat ab shuru hogi.');
+  if(t === 'movie') return 'Narrator: the movie itself, speaking as "I" to the viewer, like an old storyteller who holds all the secrets. It calls the people in it "my hero", "my heroine" or by name, and talks about them as "he" and "she". It knows everything, so it can tease the viewer, but it tells each secret only in its own scene. Every line, the Intro and the Outro too, is in this one voice.' + ex('मैं एक फिल्म हूं, और मेरे अंदर एक राज़ छुपा है। मेरी हीरोइन को अभी कुछ नहीं पता।', 'Main ek film hoon, aur mere andar ek raaz chhupa hai. Meri heroine ko abhi kuch nahi pata.');
+  return 'Narrator: an outsider who has watched the movie and explains it to the viewer, like a friend sitting next to them. Always talk about the people as "he", "she" and "they", never as "I". Guide the viewer through the movie: where it starts, what the hero does, how the scene changes, what the heroine does next, and what happens between them. Use words that show the movie moving, such as "the movie starts in..." or "now the scene changes", only where the place or time really changes, not in every scene. Now and then speak to the viewer directly.' + ex('फिल्म शुरू होती है एक छोटे से गांव से, जहां हमारा हीरो चाय की दुकान चलाता है। फिर सीन बदलता है, और हीरोइन की एंट्री होती है।', 'Film shuru hoti hai ek chhote se gaon se, jahan hamara hero chai ki dukaan chalata hai. Phir scene badalta hai, aur heroine ki entry hoti hai.'); }
 // AIs tend to write too much, so give the length in sentences too, and a tight upper limit
 const lengthHint = w => `${Math.max(1, Math.round(w / 11))} to ${Math.max(2, Math.round(w / 9))} short sentences; never more than ${Math.round(w * 1.08)} words, because extra words make the video too long`;
 // how a good narrator tells it; shared by the first prompt and the "make the story better" prompt
@@ -815,8 +824,8 @@ function storyRules(){
     `- ${kids ? 'Every few scenes, ask a gentle question that makes children curious, and answer it later. Keep it kind, never scary.' : 'Every 2 or 3 scenes, open a question or a doubt in the viewer\'s mind, and answer it in a later scene. Do not put a cliffhanger in every scene.'}\n` +
     `- Give each main person one name and use only that name. The first time, say who they are in a few words. The subtitles do not say who is speaking, so if you are not sure, say "the boy" or "her father" instead of guessing. If someone lies about their name, keep calling them by the first name and tell the real one when it comes out.\n` +
     `- Keep secrets until their scene: never tell a twist, a liar or a killer before the scene where the movie shows it. You may only make the viewer suspicious.\n` +
-    `- It will be read aloud: short spoken sentences, one idea in each, some very short. Tell the story in the present tense. Write numbers as words. No emojis, brackets, bold text or stage directions.\n` +
-    `- No empty lines such as "in this scene we see", "it is worth noting", "in conclusion" or "this movie teaches us", in any language.\n` + hindi; }
+    `- It will be read aloud: short spoken sentences, one idea in each, some very short. ${['hero', 'heroine'].includes($('pTeller').value) ? 'Tell it in the past tense, like a memory.' : 'Tell the story in the present tense.'} Write numbers as words. No emojis, brackets, bold text or stage directions.\n` +
+    `- No empty lines such as "in this scene we can see that", "it is worth noting", "in conclusion" or "this movie teaches us", in any language.\n` + hindi; }
 const TRUTH = 'Use only events that are in the text below. You may use what you know about the movie for names and relationships, but if it does not match the text, trust the text. Never invent an event. If something important seems to happen without any dialogue and you are not sure what it is, keep that line general.';
 const END_RULE = {full: 'tell clearly how the story ends', secret: 'do NOT reveal the final twist or the ending anywhere; stop at the biggest question and make the viewer want to watch the movie'};
 function answerForm(first, last, part, parts){
@@ -827,7 +836,7 @@ function promptHead(movie, part, parts, first, last){
   return `You are a top movie explainer on YouTube. You are writing the voiceover for a movie explanation video${movie ? ' about "' + movie + '"' : ''}. Viewers who never saw the movie must understand it and keep watching to the end.\n` +
     (parts > 1 ? `This is PART ${part} of ${parts} (scenes ${first} to ${last}). ${part > 1 ? 'Continue the story from the earlier parts; do not repeat them, and keep the same names for people. ' : ''}Answer only for these scenes.\n` : '') +
     (prev ? `The narration just before this part ended with: "${prev.slice(-300)}"\n` : '') +
-    `${langRule($('pLang').value)}\nTone: ${TONES[$('pTone').value]}.\n${GENRES[$('pGenre').value] || GENRES.auto}\n\n` +
+    `${langRule($('pLang').value)}\n${tellerRule()}\nTone: ${TONES[$('pTone').value]}.\n${GENRES[$('pGenre').value] || GENRES.auto}\n\n` +
     `FIRST, before you write (do not show this): read everything below and work out who the main person is, what they want, who or what stands in the way, how people are related, the biggest twist, and how it ends. Then write the story around that.\n\n` +
     `RULES\n` +
     `- For each scene, write what the narrator says while that scene is on screen, in your own words. Do not copy the dialogue.\n` +
@@ -875,7 +884,7 @@ function polishParts(){
   return groups.map((g, k) => { const first = g[0] + 1, last = g[g.length - 1] + 1, parts = groups.length, part = k + 1;
     return `You are a strict script editor for a top movie explainer channel on YouTube. Below is the voiceover for a video${movie ? ' about "' + movie + '"' : ''}. Make it a better story.\n` +
       (parts > 1 ? `This is PART ${part} of ${parts} (scenes ${first} to ${last}). Answer only for these scenes.\n` : '') +
-      `${langRule($('pLang').value)}\nTone: ${TONES[$('pTone').value]}.\n${GENRES[$('pGenre').value] || GENRES.auto}\n\n` +
+      `${langRule($('pLang').value)}\n${tellerRule()}\nTone: ${TONES[$('pTone').value]}.\n${GENRES[$('pGenre').value] || GENRES.auto}\n\n` +
       `FIRST, check it silently: Would the Intro stop someone from scrolling? Is it clear who everyone is? Does each scene follow from the one before? Where would a viewer get bored? Which words or sentence starts repeat? Then write every scene again with those problems fixed. Keep lines that already work.\n\nRULES\n` +
       storyRules() + `- Ending: ${END_RULE[$('pEnd').value]}.\n- Keep the same events in the same scenes. Do not add an event that is not in the text below.\n` +
       `- Length: about ${words} words per scene (${lengthHint(words)}). Fix the scenes marked too long or too short (to make one longer, explain feelings and reasons, not new events), and leave the marks out of your answer.\n` +
@@ -2012,7 +2021,7 @@ shortsRestore();
 // ---------- start ----------
 function start(d){ if(d && d.scenes) restore(d); else { try{ restore(JSON.parse(localStorage.getItem(KEY) || 'null')); }catch(e){ renderScenes(); } } if(!scenes.length) renderScenes(); }
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({scenes: meta(), subRaw: subRaw.length < 400000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value, range: $('rangeIn').value, cut: $('vCut').value, lang: $('pLang').value, tone: $('pTone').value, genre: $('pGenre').value, ending: $('pEnd').value}));
+hot?.snapshot?.(() => ({scenes: meta(), subRaw: subRaw.length < 400000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value, range: $('rangeIn').value, cut: $('vCut').value, lang: $('pLang').value, tone: $('pTone').value, genre: $('pGenre').value, ending: $('pEnd').value, teller: $('pTeller').value}));
 hot?.ready ? hot.ready(start) : start(hot?.data ?? null);
 }
 </script>
