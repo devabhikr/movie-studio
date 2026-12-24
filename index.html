@@ -31,6 +31,9 @@ label{display:inline-flex;gap:6px;align-items:center}
 .guide summary{font-size:17px;color:var(--ink);cursor:pointer}
 .guide ol{margin:8px 0 0;padding-left:22px;display:grid;gap:6px}
 .hero p{margin:6px 0 0;color:#cfc4c6;max-width:60ch}
+.hero button.clean{background:#2a2526;color:#fff;border-color:#4a4043}
+.hero button.clean.armed{background:var(--red);border-color:var(--red)}
+.clean-note{font-size:13px;color:#a99ea0}
 main{max-width:1240px;margin:0 auto;padding:12px 16px 120px;display:grid;gap:16px}
 @media(min-width:950px) and (max-width:1279px){main{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}.left{position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto}.third{grid-column:2}}
 @media(min-width:1280px){main{max-width:none;grid-template-columns:minmax(0,4fr) minmax(0,4fr) minmax(0,5fr);align-items:start}.left,.right,.third{position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto}.guide{max-width:none}}
@@ -79,6 +82,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
 <header class="hero">
   <h1>Movie <b>Explain</b> Studio</h1>
   <p>Open a movie and its subtitles. Pick the key scenes, make a screenshot, GIF or short clip for each one, and copy a ready prompt for any AI.</p>
+  <div class="row" style="margin-top:10px"><button id="newMovie" class="sm clean">🧹 Clean everything</button><span class="clean-note">Starts fresh: removes the video, subtitles, scenes, scripts and shorts. This cannot be undone.</span></div>
 </header>
 
 <section class="guide" id="guide">
@@ -101,7 +105,6 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     <h2>Video</h2>
     <p class="hint" id="vidHint">Open the movie from your phone. It stays on your phone and is not uploaded.</p>
     <input type="file" id="videoFile" accept="video/*">
-    <div class="row" id="newRow" style="margin-top:8px" hidden><button id="newMovie" class="sm">Start a new movie</button><span class="hint">Clears the video, subtitles, scenes and story text.</span></div>
     <video id="vid" controls playsinline muted hidden></video>
     <p class="hint" id="keysHint" hidden><kbd>C</kbd> add scene here · <kbd>K</kbd> play/pause · <kbd>J</kbd>/<kbd>L</kbd> 5 s back/forward · <kbd>,</kbd>/<kbd>.</kbd> one frame</p>
   </section>
@@ -109,7 +112,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
   <section id="secSubs">
     <h2>Subtitles <small>.srt or .vtt</small></h2>
     <input type="file" id="subFile" accept=".srt,.vtt,.txt,text/*">
-    <textarea id="subPaste" rows="3" placeholder="…or paste the subtitle text here"></textarea>
+    <textarea autocomplete="off" id="subPaste" rows="3" placeholder="…or paste the subtitle text here"></textarea>
     <div class="row"><button id="subLoad" class="sm">Use pasted text</button><button id="srtDl" class="sm" hidden>Download .srt</button><button id="subClear" class="sm" hidden>Clear subtitles</button><span class="hint" id="subInfo"></span></div>
     <details class="more" style="margin-top:10px">
       <summary>Subtitles inside the movie file</summary>
@@ -158,7 +161,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
         <button id="aiCopy" class="sm">Copy prompt</button>
       </div>
       <p class="hint">Paste it in ChatGPT, Claude or Gemini. Paste the answer here:</p>
-      <textarea id="aiAnswer" rows="4" placeholder="0:12:05 --> 0:12:40 | Hero meets the old man"></textarea>
+      <textarea autocomplete="off" id="aiAnswer" rows="4" placeholder="0:12:05 --> 0:12:40 | Hero meets the old man"></textarea>
       <div class="row"><button id="aiUse" class="sm">Use these scenes</button></div>
     </details>
   </section>
@@ -190,12 +193,12 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
       <label>Movie type <select id="pGenre"><option value="auto">AI decides</option><option value="crime">Thriller / crime</option><option value="action">Action / adventure</option><option value="family">Family / drama</option><option value="love">Love story</option><option value="comedy">Comedy</option><option value="horror">Horror</option><option value="scifi">Sci-fi / fantasy</option><option value="history">History / war</option></select></label>
       <label>Ending <select id="pEnd"><option value="full">Tell the full ending</option><option value="secret">Keep it secret</option></select></label>
     </div>
-    <div class="row"><input id="pMovie" placeholder="Movie name (optional)" style="flex:1"><button id="pCopy" class="go">Copy explain prompt</button></div>
+    <div class="row"><input id="pMovie" autocomplete="off" placeholder="Movie name (optional)" style="flex:1"><button id="pCopy" class="go">Copy explain prompt</button></div>
     <div id="pParts" class="row"></div>
     <p class="hint">The box below shows what was copied. You don't need to edit it: paste it into ChatGPT, Claude or Gemini.</p>
     <pre id="pPreview" hidden></pre>
     <p class="hint" style="margin-top:10px">Paste the AI's answer here. Each "Scene 1:", "Scene 2:" line goes to its scene, plus "Intro:" and "Outro:".</p>
-    <textarea id="sayPaste" rows="4" placeholder="Intro: आपने ऐसी फिल्म पहले कभी नहीं देखी होगी…&#10;Scene 1: हमारी कहानी शुरू होती है एक छोटे से शहर से…"></textarea>
+    <textarea autocomplete="off" id="sayPaste" rows="4" placeholder="Intro: आपने ऐसी फिल्म पहले कभी नहीं देखी होगी…&#10;Scene 1: हमारी कहानी शुरू होती है एक छोटे से शहर से…"></textarea>
     <div class="row"><button id="sayUse" class="sm">Use this text</button><span class="hint" id="sayInfo"></span></div>
     <div class="row"><button id="pPolish" class="sm">Copy "make the story better" prompt</button></div>
     <p class="hint">Optional second step. After "Use this text", this asks the AI to check its own story (weak first line, jumps between scenes, repeated words, lines that are too long or too short) and write it again. Paste the new answer in the same box.</p>
@@ -293,7 +296,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
       <summary>Let an AI choose the scenes (best result, needs subtitles)</summary>
       <p class="hint">An AI reads the whole story, so it finds twists and strong lines better, and it writes a title for each short. Only the subtitle text goes to the AI, never the video. For a long movie, copy each part and paste all the answers here together.</p>
       <div class="row"><button id="shAiCopy" class="sm">Copy prompt</button></div>
-      <textarea id="shAiAnswer" rows="4" style="margin-top:8px" aria-label="The AI's answer" placeholder="0:12:05 --> 0:12:50 | 87 | He was the killer all along"></textarea>
+      <textarea autocomplete="off" id="shAiAnswer" rows="4" style="margin-top:8px" aria-label="The AI's answer" placeholder="0:12:05 --> 0:12:50 | 87 | He was the killer all along"></textarea>
       <div class="row"><button id="shAiUse" class="sm">Use these scenes</button></div>
     </details>
     <canvas id="shCv" width="720" height="1280" style="height:min(60vh,560px);max-width:100%;aspect-ratio:9/16;border-radius:10px;background:#000;margin:10px auto 0;display:block"></canvas>
@@ -380,12 +383,13 @@ function renderCues(){
   const max = 3000; // keep the list light on phones
   $('cues').innerHTML = cues.slice(0, max).map((c,i) => `<div class="cue" data-i="${i}"><button data-t="${c.s}">${fmt(c.s)}</button><span>${esc(c.text)}</span></div>`).join('')
     + (cues.length > max ? `<p class="hint">Showing the first ${max} lines.</p>` : ''); showClear(); }
-function showClear(){ $('subClear').hidden = !cues.length; $('newRow').hidden = !(videoName || cues.length || scenes.length || intro || outro); }
+function showClear(){ $('subClear').hidden = !cues.length; }
 function clearSubs(){ subRaw = ''; cues = []; lastNow = -1; $('subFile').value = ''; $('subPaste').value = ''; $('innerInfo').textContent = ''; $('sttInfo').textContent = ''; renderCues(); }
 $('subClear').onclick = () => { if(busy) return toast('Wait, still working');
   if(!confirmInline('subClear', 'Clear subtitles?')) return; clearSubs(); save(); toast('Subtitles cleared'); };
 $('newMovie').onclick = () => { if(busy) return toast('Wait, still working');
-  if(!confirmInline('newMovie', 'Clear everything?')) return;
+  if(!confirmInline('newMovie', 'Delete everything?')){ $('newMovie').classList.toggle('armed', !!armed.newMovie); setTimeout(() => $('newMovie').classList.toggle('armed', !!armed.newMovie), 3100); return; }
+  $('newMovie').classList.remove('armed');
   clearSubs();
   if(vid.src){ vid.pause(); URL.revokeObjectURL(vid.src); vid.removeAttribute('src'); vid.load(); }
   videoFile = null; videoName = ''; $('videoFile').value = ''; vid.hidden = true; $('bar').hidden = true; $('keysHint').hidden = true;
@@ -394,7 +398,9 @@ $('newMovie').onclick = () => { if(busy) return toast('Wait, still working');
   for(const k of Object.keys(voiceStore)){ if(voiceStore[k].url) URL.revokeObjectURL(voiceStore[k].url); delete voiceStore[k]; }
   $('pMovie').value = ''; $('sayPaste').value = ''; $('sayInfo').textContent = ''; $('aiAnswer').value = ''; $('allInfo').textContent = '';
   lastVideo = null; shOther = null; $('shFile').value = ''; shortsMade(); shortsUnload(); shortsDrop(); shortsSave(); $('shInfo').textContent = '';
-  renderScenes(); save(); toast('Ready for a new movie'); };
+  document.querySelectorAll('textarea').forEach(t => t.value = '');
+  try{ localStorage.removeItem(KEY); localStorage.removeItem(SHORTS_KEY); }catch(e){}
+  location.reload(); };
 function textIn(s, e){ return cues.filter(c => c.e > s && c.s < e).map(c => c.text).join(' '); }
 
 $('subFile').onchange = async e => { const f = e.target.files[0]; if(!f) return; loadSubs(await f.text()); };
@@ -562,7 +568,7 @@ function renderScenes(){ showClear();
       <button class="sm" data-a="del" aria-label="Delete scene">✕</button>
     </div>
     ${sc.cuts && sc.cuts.length ? `<div class="row hint">Shots: ${sc.cuts.map((t, k) => `<button class="sm" data-a="delcut" data-k="${k}" title="Remove this shot">${fmt(t)} ✕</button>`).join(' ')}</div>` : ''}
-    <textarea data-f="say" rows="2" placeholder="Explain line for this scene (from the AI)" aria-label="Explain line">${esc(sc.say || '')}</textarea>
+    <textarea autocomplete="off" data-f="say" rows="2" placeholder="Explain line for this scene (from the AI)" aria-label="Explain line">${esc(sc.say || '')}</textarea>
     <details><summary>What is said (${sc.text ? sc.text.split(' ').length : 0} words)</summary><p>${esc(sc.text || '(no subtitles in this time)')}</p></details>
   </article>`).join(''); }
 
