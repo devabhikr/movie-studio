@@ -2,7 +2,7 @@
 
 A one-page app for making movie explanation videos. It runs in the phone or computer browser, free, and nothing is uploaded.
 
-1. Open a movie and its subtitles (.srt / .vtt), or read the subtitles built into an MKV / WebM / MP4, or make subtitles from the sound (small Whisper model, runs on the device).
+1. Open a movie and its subtitles (.srt / .vtt), or let the app read the subtitles built into the movie file (MKV, WebM, MP4, MOV and others). This starts by itself when the video opens and takes the Hindi track first. Or read subtitles printed on the picture (Tesseract, Hindi and English), or make subtitles from the sound (small Whisper model). All of it runs on the device.
 2. Pick scenes: auto from the subtitles, with any AI (copy prompt, paste answer), or tap "+ Scene here" while watching. Pick a video length (5, 10, 15 or 20 min), and optionally only a part of the movie, like 30:00-40:00.
 3. Make a screenshot, GIF or short clip for each scene, or download all as a zip. Tick "clips as long as the voice" to make each clip last as long as its scene's narration, so the clips fill the whole video.
 4. Copy the explain prompt, paste the AI's answer back ("Scene 1: ..."). The prompt asks for one connected story: a hook, cause and effect between scenes, a setup, rising trouble and climax placed by scene number, one name per person, and no invented events. It also sends a little of the dialogue skipped between scenes. Choose the movie type and whether to tell the ending. Optional: "make the story better" copies a second prompt that has the AI check and rewrite its own story.
@@ -14,6 +14,8 @@ A one-page app for making movie explanation videos. It runs in the phone or comp
 Speech model: Xenova/whisper-tiny (Apache-2.0), run with @xenova/transformers 2.17.2 (Apache-2.0), files in `stt/`.
 
 Sound reader: ffmpeg.wasm (@ffmpeg/ffmpeg 0.12.15, MIT; @ffmpeg/core 0.12.10, GPL-2.0-or-later), files in `ff/`.
+
+Picture text reader: tesseract.js 7.0.0 with tesseract.js-core 7.0.0 and the Hindi and English `4.0.0_best_int` language files (Apache-2.0; the language packages are MIT), files in `ocr/`.
 
 Face finder: MediaPipe Tasks Vision 1.5.0 with the BlazeFace short-range model (Apache-2.0), files in `face/`.
 
