@@ -9,8 +9,12 @@ A one-page app for making movie explanation videos. It runs in the phone or comp
 5. While each scene is narrated, the video plays the movie itself and cuts between several shots from that scene (every 3–8 s, or your own "+ Shot now" picks), so it is never empty even when the GIFs or clips are short. When a scene is shorter than its narration, the moments just before and after it are used too.
 6. Pick a voice and tap Test voice to hear the first lines in a few seconds, then Make voices. Voices: Kokoro (English, Hindi), Supertonic 3 "New" voices (Hindi, English, Spanish, Portuguese, French, Arabic, Indonesian, Korean, Japanese), and the PC voice (Chatterbox, needs ProDraw Voice running on the computer).
 7. Pick a frame style (Cinema, Split card, Comic, Breaking news) and a scene change (fade, dip to black, slide, zoom, red wipe, flash or a mix). Preview with play/pause, a seek bar, ±5 s, scene skip and 0.5× to 2× speed, then export the video (the scene changes are in the export too).
-8. Make shorts: cut the exported video, the movie or any other video into 9:16 videos of 15 s to 3 min. Auto cut follows the scenes and subtitle lines, or tap "+ Short from here". Each short can have a title, a part number and subtitles, with the whole picture on a blurred background or filling the screen.
+8. Make shorts from the full movie, the exported video or any other video. **Do it all** finds important scenes (loud and tense moments, big lines, picked scenes; or paste an AI's choice), writes captions from the subtitles or the sound, and makes 9:16 videos of 15 s to 3 min. Templates: whole picture, bigger, fill, 2 screens, 3 screens, face in a circle. Caption styles: classic yellow, word highlight, one big word, black box, red news bar, neon.
 
 Speech model: Xenova/whisper-tiny (Apache-2.0), run with @xenova/transformers 2.17.2 (Apache-2.0), files in `stt/`.
 
 Sound reader: ffmpeg.wasm (@ffmpeg/ffmpeg 0.12.15, MIT; @ffmpeg/core 0.12.10, GPL-2.0-or-later), files in `ff/`.
+
+Face finder: MediaPipe Tasks Vision 1.5.0 with the BlazeFace short-range model (Apache-2.0), files in `face/`.
+
+Ideas for the shorts maker came from reading open source clip makers: ClipsKitty (sound signals, whole sentences), AI-Youtube-Shorts-Generator (what makes a moment strong, scores, no overlaps, long videos in parts) and OpenClipper (split screens, steady framing). No code was copied.
