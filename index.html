@@ -122,7 +122,7 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
       <summary>Make subtitles from the sound</summary>
       <p class="hint">For movies with no subtitles, or with text burned into the picture. A small speech model (about 45 MB, downloaded once) listens to the movie on your phone. It reads the sound straight from the file and writes the words part by part, showing the time left. Start with one part to test.</p>
       <div class="row">
-        <label>Language <select id="sttLang"><option value="">Auto</option><option value="english">English</option><option value="hindi">Hindi</option><option value="urdu">Urdu</option><option value="tamil">Tamil</option><option value="telugu">Telugu</option><option value="bengali">Bengali</option><option value="korean">Korean</option><option value="japanese">Japanese</option><option value="spanish">Spanish</option></select></label>
+        <label>Language <select id="sttLang"><option value="">Auto</option><option value="english">English</option><option value="hindi">Hindi</option><option value="bengali">Bengali</option><option value="marathi">Marathi</option><option value="gujarati">Gujarati</option><option value="punjabi">Punjabi</option><option value="tamil">Tamil</option><option value="telugu">Telugu</option><option value="kannada">Kannada</option><option value="malayalam">Malayalam</option><option value="odia">Odia</option><option value="nepali">Nepali</option><option value="urdu">Urdu</option><option value="korean">Korean</option><option value="japanese">Japanese</option><option value="spanish">Spanish</option></select></label>
         <label>Write <select id="sttTask"><option value="transcribe">as spoken</option><option value="translate">in English</option></select></label>
       </div>
       <div class="row">
@@ -276,6 +276,11 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     <div class="row">
       <label>Captions <select id="shCaps"><option value="none">none</option><option value="yellow">Classic yellow</option><option value="karaoke" selected>Word highlight</option><option value="pop">One big word</option><option value="box">Black box</option><option value="news">Red news bar</option><option value="neon">Neon</option></select></label>
       <label>Spoken in <select id="shLang"></select></label>
+    </div>
+    <div class="row">
+      <label>Music <select id="shMusicKind"><option value="none">none</option><option value="own">my own music</option></select></label>
+      <label id="shMusicVolBox" hidden>Volume <input type="range" id="shMusicVol" min="0" max="1" step="0.05" value="0.25" aria-label="Music volume"></label>
+      <input type="file" id="shMusicFile" accept="audio/*" aria-label="Your own music" hidden>
     </div>
     <div class="row">
       <label><input type="checkbox" id="shTitle" checked> title</label>
@@ -1471,8 +1476,13 @@ $('srtDl').onclick = () => saveFile((slug(movieName()) || 'movie') + '.srt', sub
 let sttWorker = null, sttStop = false, audioCtx = null, mediaSrc = null, outGain = null;
 const STT_BASE = new URL('stt/', location.href).href;
 const sttWorkers = [];
-function getWorker(i = 0){
+// Indian languages use a bigger model (stt/indic/worker.js), because the small Whisper cannot write them. It has no translation, so "Write in English" stays with Whisper.
+const INDIC = new Set(['hindi', 'bengali', 'marathi', 'gujarati', 'punjabi', 'tamil', 'telugu', 'kannada', 'malayalam', 'odia', 'nepali']);
+const isIndic = o => !!o && INDIC.has(o.language) && o.task !== 'translate';
+function getWorker(i = 0, indic = false){
+  if(sttWorkers[i] && sttWorkers[i].indic !== indic){ sttWorkers[i].terminate(); sttWorkers[i] = null; }
   if(sttWorkers[i]) return sttWorkers[i];
+  if(indic){ const w = sttWorkers[i] = new Worker(STT_BASE + 'indic/worker.js', {type: 'module'}); w.indic = true; return w; }
   const code = `import {pipeline, env} from '${STT_BASE}transformers.min.js';
 env.allowRemoteModels = false; env.allowLocalModels = true; env.localModelPath = '${STT_BASE}models/'; env.useBrowserCache = false;
 env.backends.onnx.wasm.wasmPaths = '${STT_BASE}'; env.backends.onnx.wasm.numThreads = 1;
@@ -1482,12 +1492,12 @@ self.onmessage = async e => { const {id, audio, opts} = e.data;
     if(!audio){ self.postMessage({id, ready: true}); return; }
     const out = await asr(audio, Object.assign({chunk_length_s: 30, stride_length_s: 5, return_timestamps: true}, opts));
     self.postMessage({id, out}); } catch(err){ self.postMessage({id, error: String(err && err.message || err)}); } };`;
-  sttWorkers[i] = new Worker(URL.createObjectURL(new Blob([code], {type: 'text/javascript'})), {type: 'module'});
+  sttWorkers[i] = new Worker(URL.createObjectURL(new Blob([code], {type: 'text/javascript'})), {type: 'module'}); sttWorkers[i].indic = false;
   return sttWorkers[i]; }
 let reqId = 0;
-function ask(audio, opts, wi = 0){ const w = getWorker(wi); const id = ++reqId;
+function ask(audio, opts, wi = 0){ const w = getWorker(wi, isIndic(opts)); const id = ++reqId;
   return new Promise((res, rej) => { const on = e => { const d = e.data;
-      if(d.progress){ const p = d.progress; if(p.status === 'progress' && p.file && /onnx/.test(p.file)) $('sttInfo').textContent = `Getting the speech model (once)… ${Math.round(p.progress || 0)}%`; return; }
+      if(d.progress){ const p = d.progress; if(p.status === 'progress' && p.file && /onnx/.test(p.file)) (shRec ? $('shInfo') : $('sttInfo')).textContent = `Getting the speech model${w.indic ? ', 365 MB' : ''} (only the first time)… ${Math.round(p.progress || 0)}%`; return; }
       if(d.id !== id) return; w.removeEventListener('message', on); w.removeEventListener('error', er); d.error ? rej(new Error(d.error)) : res(d); };
     const er = e => { w.removeEventListener('message', on); rej(new Error(e.message || 'speech engine failed to start')); };
     w.addEventListener('message', on); w.addEventListener('error', er); w.postMessage({id, audio, opts}, audio ? [audio.buffer] : []); }); }
@@ -1514,6 +1524,9 @@ async function listen(from, to){
   return res; }
 
 // the small model sometimes repeats a word or phrase over and over: keep it once
+const madeUp = list => { const n = {}; const key = c => (c.text || '').toLowerCase().replace(/[^\p{L}\p{M}\p{N} ]/gu, '').trim(); for(const c of list) n[key(c)] = (n[key(c)] || 0) + 1;
+  const half = t => { const w = key({text: t}).split(' '); return w.length > 12 && new Set(w).size < w.length * .4; };
+  return list.filter(c => n[key(c)] < 4 && !half(c.text) && !/^(thanks|thank you) (so much )?for watching/i.test((c.text || '').trim())); };
 function dedupe(t){ let w = t.split(/\s+/);
   for(let n = 1; n <= 6; n++){ const out = []; for(let i = 0; i < w.length; i++){ out.push(w[i]);
       if(out.length >= 2 * n){ const a = out.slice(-n).join(' ').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ''), b = out.slice(-2 * n, -n).join(' ').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ''); if(a && a === b) out.splice(-n, n); } }
@@ -1526,13 +1539,17 @@ function getFF(){
     const ff = new FFmpeg(); await ff.load({coreURL: base + 'core/ffmpeg-core.js', wasmURL: base + 'core/ffmpeg-core.wasm'});
     await ff.createDir('/in'); return {ff, mounted: null}; })();
   ffP.catch(() => ffP = null); return ffP; }
-async function soundPart(file, a, len){
+// voice = true: for writing words. Movies with 5.1 sound keep the talking in the centre speaker, so only that one is read, without the music and effects around it
+async function soundPart(file, a, len, voice, stereo){
   const box = await getFF(); const ff = box.ff;
-  if(box.mounted !== file){ if(box.mounted) await ff.unmount('/in').catch(() => {}); await ff.mount('WORKERFS', {files: [file]}, '/in'); box.mounted = file; }
-  const out = '/part.raw';
-  await ff.exec(['-nostdin', '-ss', String(a), '-t', String(len), '-i', '/in/' + file.name, '-vn', '-sn', '-ac', '1', '-ar', '16000', '-f', 'f32le', out]);
-  const data = await ff.readFile(out); await ff.deleteFile(out).catch(() => {});
-  return new Float32Array(data.buffer, data.byteOffset, Math.floor(data.byteLength / 4)).slice(); }
+  if(box.mounted !== file){ if(box.mounted) await ff.unmount('/in').catch(() => {}); await ff.mount('WORKERFS', {files: [file]}, '/in'); box.mounted = file; box.centre = null; }
+  const out = '/part.raw', src = '/in/' + file.name;
+  if(voice && box.centre === null){ let log = ''; const on = e => { log += e.message + '\n'; }; ff.on('log', on); await ff.exec(['-hide_banner', '-nostdin', '-i', src]).catch(() => {}); ff.off('log', on);
+    box.centre = /Audio:.*\b(5\.0|5\.1|6\.1|7\.1|[678] channels)/.test(log.match(/Stream.*Audio:.*/)?.[0] || ''); }
+  const read = async mix => { await ff.exec(['-nostdin', '-ss', String(a), '-t', String(len), '-i', src, '-vn', '-sn', ...mix, '-ar', stereo ? '48000' : '16000', '-f', 'f32le', out]);
+    const d = await ff.readFile(out); await ff.deleteFile(out).catch(() => {}); return new Float32Array(d.buffer, d.byteOffset, Math.floor(d.byteLength / 4)).slice(); };
+  if(voice && box.centre){ const d = await read(['-af', 'pan=mono|c0=FC']).catch(() => null); if(d?.some(v => Math.abs(v) > .002)) return d; }
+  return read(['-ac', stereo ? '2' : '1']); }
 
 $('sttGo').onclick = async () => {
   if(!videoFile) return toast('Open the video first'); if(busy || player?.rec) return toast('Wait, still working');
@@ -1549,12 +1566,12 @@ $('sttGo').onclick = async () => {
     let fast = true; try { info.textContent = 'Getting the sound reader ready…'; await getFF(); } catch(e){ console.warn(e); fast = false; }
     // several speech engines side by side (one per 2 cores), so long movies finish sooner
     const cores = navigator.hardwareConcurrency || 2, mem = navigator.deviceMemory || 8;
-    const N = fast ? Math.max(1, Math.min(4, Math.floor(cores / 2), mem <= 4 ? 2 : 4)) : 1;
+    const N = isIndic(opts) ? 1 : fast ? Math.max(1, Math.min(4, Math.floor(cores / 2), mem <= 4 ? 2 : 4)) : 1;
     info.textContent = N > 1 ? `Starting ${N} speech engines…` : 'Starting the speech engine…';
-    await Promise.all(Array.from({length: N}, (_, i) => ask(null, null, i)));
+    await Promise.all(Array.from({length: N}, (_, i) => ask(null, opts, i)));
     const piece = 120, parts = []; for(let a = from; a < to; a += piece) parts.push([a, Math.min(to, a + piece)]);
     let next = 0, finished = 0, lock = Promise.resolve(); const t0 = performance.now();
-    const readPart = (a, b) => { const r = lock.then(async () => { if(fast){ try { return await soundPart(videoFile, a, b - a); } catch(e){ console.warn(e); fast = false; } } return listen(a, b); }); lock = r.catch(() => {}); return r; };
+    const readPart = (a, b) => { const r = lock.then(async () => { if(fast){ try { return await soundPart(videoFile, a, b - a, true); } catch(e){ console.warn(e); fast = false; } } return listen(a, b); }); lock = r.catch(() => {}); return r; };
     const show = () => { const done = finished / parts.length, el = (performance.now() - t0) / 1000;
       p.firstElementChild.style.width = (done * 100) + '%';
       info.textContent = `Writing the words… ${finished} of ${parts.length} parts done` + (done > 0 && done < 1 ? ` · about ${Math.ceil(el / done * (1 - done) / 60)} min left` : ''); };
@@ -1562,12 +1579,12 @@ $('sttGo').onclick = async () => {
     const runOne = async wi => { while(next < parts.length && !sttStop){ const [a, b] = parts[next++];
         const audio = await readPart(a, b); if(sttStop) break;
         const {out} = await ask(audio, opts, wi);
-        for(const c of out.chunks || []){ const txt = dedupe((c.text || '').trim()); if(!txt || /^[\[(].*[\])]$/.test(txt)) continue;
+        for(const c of madeUp(out.chunks || [])){ const txt = dedupe((c.text || '').trim()); if(!txt || /^[\[(].*[\])]$/.test(txt)) continue;
           const s = a + (c.timestamp[0] || 0), e = a + (c.timestamp[1] ?? (c.timestamp[0] + 3)); got.push({s, e: Math.max(e, s + .5), text: txt}); }
         finished++; useCues([...keep, ...got], 'so far'); show(); } };
     await Promise.all(Array.from({length: N}, (_, i) => runOne(i)));
     p.firstElementChild.style.width = '100%';
-    info.textContent = sttStop ? `Stopped. ${got.length} lines made.` : `Done: ${got.length} lines made from the sound. Check them, the small speech model can mishear names.`;
+    info.textContent = sttStop ? `Stopped. ${got.length} lines made.` : `Done: ${got.length} lines made from the sound. Check them, the speech model can mishear names.`;
   } catch(e){ console.error(e); info.textContent = 'Speech engine problem: ' + (e.message || e); }
   finally { busy = false; $('sttGo').disabled = false; $('sttStopBtn').hidden = true; setTimeout(() => p.hidden = true, 800); freeSpeech(); } };
 // the speech engines and the sound reader hold a lot of memory (up to 4 models + the movie reader), so close them when done
@@ -1587,10 +1604,10 @@ let shCur = null, shBlob = null, shLoading = null, shDur = 0, shOther = null, sh
 const shBlobNow = () => ({open: videoFile, made: lastVideo?.blob, file: shOther})[$('shSrc').value] || null;
 
 function shortsSave(){ try{ localStorage.setItem(SHORTS_KEY, JSON.stringify({src: $('shSrc').value, len: $('shLen').value, n: $('shN').value, fit: $('shFit').value, pos: $('shPos').value, size: $('shSize').value,
-  pick: $('shPick').value, lang: $('shLang').value, capStyle: $('shCaps').value, face: $('shFace').checked, title: $('shTitle').checked, part: $('shPart').checked, list: $('shSrc').value === 'open' ? shorts.map(({id, s, e, title, caps, cs, ce}) => ({id, s, e, title, caps, cs, ce})) : []})); }catch(e){} }
-$('shLang').innerHTML = $('sttLang').innerHTML;   // same languages as Make subtitles
+  pick: $('shPick').value, spoken: $('shLang').value, capStyle: $('shCaps').value, face: $('shFace').checked, title: $('shTitle').checked, part: $('shPart').checked, list: $('shSrc').value === 'open' ? shorts.map(({id, s, e, title, caps, cs, ce}) => ({id, s, e, title, caps, cs, ce})) : []})); }catch(e){} }
+$('shLang').innerHTML = $('sttLang').innerHTML; $('shLang').value = 'hindi';   // same languages as Make subtitles
 function shortsRestore(){ let d = null; try{ d = JSON.parse(localStorage.getItem(SHORTS_KEY) || 'null'); }catch(e){}
-  if(d){ for(const [k, id] of [['len', 'shLen'], ['n', 'shN'], ['fit', 'shFit'], ['pos', 'shPos'], ['size', 'shSize'], ['pick', 'shPick'], ['lang', 'shLang'], ['capStyle', 'shCaps']]) if(d[k] != null) $(id).value = d[k];
+  if(d){ for(const [k, id] of [['len', 'shLen'], ['n', 'shN'], ['fit', 'shFit'], ['pos', 'shPos'], ['size', 'shSize'], ['pick', 'shPick'], ['spoken', 'shLang'], ['capStyle', 'shCaps']]) if(d[k] != null) $(id).value = d[k];
     for(const [k, id] of [['title', 'shTitle'], ['part', 'shPart'], ['face', 'shFace']]) if(d[k] != null) $(id).checked = d[k];
     if(Array.isArray(d.list)) shorts = d.list; }
   shLook(); renderShorts(); }
@@ -1757,8 +1774,8 @@ async function shCaption(list, force){
   const opts = {task: 'transcribe'}; if($('shLang').value) opts.language = $('shLang').value;
   shSay('Starting the speech engine…'); await getFF();
   for(let i = 0; i < need.length && !shStopAll; i++){ const x = need[i]; shBar(i / need.length); shSay(`Writing captions… short ${i + 1} of ${need.length}`);
-    const {out} = await ask(await soundPart(shFileNow(), x.s, x.e - x.s), opts, 0); if(shStopAll) return;
-    x.caps = (out.chunks || []).map(c => { const s = x.s + (c.timestamp[0] || 0); return {s, e: Math.min(x.e, Math.max(s + .5, x.s + (c.timestamp[1] ?? x.e - x.s))), text: dedupe((c.text || '').trim())}; }).filter(c => c.text && !/^[\[(].*[\])]$/.test(c.text));
+    const {out} = await ask(await soundPart(shFileNow(), x.s, x.e - x.s, true), opts, 0); if(shStopAll) return;
+    x.caps = madeUp(out.chunks || []).map(c => { const s = x.s + (c.timestamp[0] || 0); return {s, e: Math.min(x.e, Math.max(s + .5, x.s + (c.timestamp[1] ?? x.e - x.s))), text: dedupe((c.text || '').trim())}; }).filter(c => c.text && !/^[\[(].*[\])]$/.test(c.text));
     x.cs = x.s; x.ce = x.e; renderShorts(); shortsSave(); }
   freeSpeech(); }
 $('shAdd').onclick = async () => {
@@ -1793,21 +1810,21 @@ async function shFindBars(b){
 
 // ---- faces (MediaPipe BlazeFace, runs on this device) ----
 let shDet = null, shDetP = null, shOwn = null;
-const shF = {t: -1, at: 0, main: null, two: null, twoAt: 0, px: null};       // main / two = {x, y, s, tx, ty, ts}: where the face is drawn now, and where it is heading
+const shF = {t: -1, at: 0, main: null, two: null, twoAt: 0, seen: 0, px: null};       // main / two = {x, y, s, tx, ty, ts}: where the face is drawn now, and where it is heading
 const shUseOwn = () => $('shOwnKind').value === 'own' && !!shOwn;
 function shNeedsFace(){ const f = $('shFit').value; return f === 'people' || f === 'three' || ((f === 'two' || f === 'circle') && !shUseOwn()) || ((f === 'fill' || f === 'big') && $('shFace').checked); }
 function shFaces(){ return shDetP ??= (async () => { const base = new URL('face/', location.href).href;
   try { const {FaceDetector} = await import(base + 'vision_bundle.js');
-    shDet = await FaceDetector.createFromOptions({wasmLoaderPath: base + 'vision_wasm_internal.js', wasmBinaryPath: base + 'vision_wasm_internal.wasm'}, {baseOptions: {modelAssetPath: base + 'face.tflite', delegate: 'CPU'}, runningMode: 'IMAGE', minDetectionConfidence: .5}); }
+    shDet = await FaceDetector.createFromOptions({wasmLoaderPath: base + 'vision_wasm_internal.js', wasmBinaryPath: base + 'vision_wasm_internal.wasm'}, {baseOptions: {modelAssetPath: base + 'face.tflite', delegate: 'CPU'}, runningMode: 'IMAGE', minDetectionConfidence: .6}); }
   catch(e){ console.warn(e); shDetP = null; toast('The face finder did not start, so the middle of the picture is used'); } })(); }
 const shD = document.createElement('canvas'); shD.width = shD.height = 256; const shDx = shD.getContext('2d', {willReadFrequently: true});
 const shT = document.createElement('canvas'); shT.width = 16; shT.height = 9; const shTx = shT.getContext('2d', {willReadFrequently: true});
 function shTrack(){
-  const B = shBox, t = shVid.currentTime, now = performance.now();
+  const B = shBox, t = shVid.currentTime, now = t * 1000;     // film time, so a short looks the same at any making speed
   shTx.drawImage(shVid, B.x, B.y, B.w, B.h, 0, 0, 16, 9); const px = shTx.getImageData(0, 0, 16, 9).data;
   let diff = 0; if(shF.px) for(let i = 0; i < px.length; i++) diff += Math.abs(px[i] - shF.px[i]); diff /= 432; shF.px = px;
   const cut = shF.t < 0 || Math.abs(t - shF.t) > .8 || diff > 24; shF.t = t;     // a new camera shot: jump to the new face instead of sliding
-  if(cut || now - shF.at > 220){ shF.at = now;
+  if(cut || Math.abs(now - shF.at) > 220){ shF.at = now;
     // two square looks (left and right) find smaller faces than one look at the wide picture
     const q = Math.min(B.w, B.h), found = [];
     for(const ox of B.w > q * 1.15 ? [0, B.w - q] : [(B.w - q) / 2]){ shDx.drawImage(shVid, B.x + ox, B.y, q, q, 0, 0, 256, 256);
@@ -1815,7 +1832,7 @@ function shTrack(){
         if(!found.some(o => Math.hypot(o.x - f.x, o.y - f.y) < Math.max(o.s, f.s) * .6)) found.push(f); } }
     found.sort((a, b) => b.s - a.s); const max = found[0]?.s || 0, near = (o, list) => list.reduce((m, f) => !m || Math.hypot(f.x - o.tx, f.y - o.ty) < Math.hypot(m.x - o.tx, m.y - o.ty) ? f : m, null);
     const aim = (o, f) => { if(!o || cut) return {...f, tx: f.x, ty: f.y, ts: f.s}; if(Math.hypot(f.x - o.tx, f.y - o.ty) > o.ts * .12 || Math.abs(f.s - o.ts) > o.ts * .15){ o.tx = f.x; o.ty = f.y; o.ts = f.s; } return o; };
-    if(found.length){ let f = found[0]; if(shF.main && !cut){ const m = near(shF.main, found); if(m.s > max * .6) f = m; } shF.main = aim(shF.main, f); } else if(cut) shF.main = null;
+    if(found.length){ shF.seen = now; let f = found[0]; if(shF.main && !cut){ const m = near(shF.main, found); if(m.s > max * .6) f = m; } shF.main = aim(shF.main, f); } else if(cut || now - shF.seen > 2500) shF.main = null;
     const pair = found.filter(f => f.s > max * .4).slice(0, 2).sort((a, b) => a.x - b.x);
     if(pair.length === 2){ shF.two = [aim(shF.two?.[0], pair[0]), aim(shF.two?.[1], pair[1])]; shF.twoAt = now; } else if(cut || now - shF.twoAt > 1500) shF.two = null; }
   for(const o of [shF.main, ...(shF.two || [])]) if(o){ o.x += (o.tx - o.x) * .12; o.y += (o.ty - o.y) * .12; o.s += (o.ts - o.s) * .12; } }
@@ -1838,9 +1855,10 @@ function shPicture(){
   if(fit === 'two'){ shPiece(0, 0, SW, 960, ...mid, B.h); shUseOwn() ? shOwnPiece(0, 960, SW, 960) : shFacePiece(0, 960, SW, 960, m, 2.6, .5); shLine(960); return {cap: 900}; }
   if(fit === 'people'){ const t = shF.two;
     if(t || !m){ shFacePiece(0, 0, SW, 960, t?.[0], 3.6, .28, -.7); shFacePiece(0, 960, SW, 960, t?.[1], 2.8, .72); } else { shPiece(0, 0, SW, 960, ...mid, B.h); shFacePiece(0, 960, SW, 960, m, 2.6, .5); } shLine(960); return {cap: 900}; }
-  if(fit === 'three'){ const t = shF.two; shPiece(0, 0, SW, 640, ...mid, B.h); shFacePiece(0, 640, SW, 640, t?.[0] || m, 2.4, .28); 
+  if(fit === 'three'){ const t = shF.two; shPiece(0, 0, SW, 640, ...mid, B.h); shFacePiece(0, 640, SW, 640, t?.[0] || m, 2.4, .28);
     if(t || !m) shFacePiece(0, 1280, SW, 640, t?.[1], 2.4, .72); else shPiece(0, 1280, SW, 640, m.x, m.y, Math.min(B.h, m.s * 5)); shLine(640); shLine(1280); return {cap: 1225}; }
   if(fit === 'circle'){ const h = Math.min(760, B.h * kWhole), w = B.w * h / B.h, y = 1110 - h, cy = 1230, r = 190; shBlur(); sc2.drawImage(shVid, B.x, B.y, B.w, B.h, (SW - w) / 2, y, w, h);
+    if(!shUseOwn() && shDet && !m) return {up: y > 420 ? y - 40 : 0, cap: 1440};     // nobody to show right now
     sc2.save(); sc2.beginPath(); sc2.arc(SW / 2, cy, r, 0, 7); sc2.clip(); shUseOwn() ? shOwnPiece(SW / 2 - r, cy - r, 2 * r, 2 * r) : shFacePiece(SW / 2 - r, cy - r, 2 * r, 2 * r, m, 1.7, .5); sc2.restore();
     sc2.lineWidth = 12; sc2.strokeStyle = '#fff'; sc2.beginPath(); sc2.arc(SW / 2, cy, r, 0, 7); sc2.stroke(); return {up: y > 420 ? y - 40 : 0, cap: 1440}; }
   const k = fit === 'fill' ? kFill : fit === 'big' ? Math.min(kFill, kWhole * 1.6) : kWhole, dw = Math.min(SW, B.w * k), dh = Math.min(SH, B.h * k), y = (SH - dh) / 2;
@@ -1890,8 +1908,8 @@ function shUI(){ $('shNow').textContent = fmt(shVid.currentTime); if(!shSeeking)
 function shTick(){ shRaf = 0; shDraw(); shUI(); shCheckEnd(); if(!shVid.paused) shRaf = requestAnimationFrame(shTick); }
 function shCheckEnd(){ if(shVid.currentTime < shEnd && !shVid.ended) return; if(shRec) shRec.finish(); else if(!shVid.paused) shPause(); }
 shVid.addEventListener('timeupdate', shCheckEnd); shVid.addEventListener('ended', shCheckEnd);
-function shPause(){ shVid.pause(); shOwn?.pause?.(); cancelAnimationFrame(shRaf); shRaf = 0; shEnd = Infinity; shUI(); }
-async function shPlayTo(end){ if(player && !player.rec) pvStop(); vid.pause(); await shAudio(); shSpk.gain.value = shRec ? 0 : 1; shEnd = end; shOwn?.play?.().catch(() => {}); await shVid.play(); if(!shRaf) shRaf = requestAnimationFrame(shTick); }
+function shPause(){ shVid.pause(); shMusicStop(); shOwn?.pause?.(); cancelAnimationFrame(shRaf); shRaf = 0; shEnd = Infinity; shUI(); }
+async function shPlayTo(end){ if(player && !player.rec) pvStop(); vid.pause(); await shAudio(); shSpk.gain.value = shRec ? 0 : 1; shEnd = end; shOwn?.play?.().catch(() => {}); await shVid.play(); shMusicPlay(); if(!shRaf) shRaf = requestAnimationFrame(shTick); }
 async function shShow(x, play){ shPause(); shCur = x; await shSeekTo(x.s); shDraw(); shUI(); if(play) await shPlayTo(x.e).catch(() => {}); }
 let shSeeking = false;
 $('shPlay').onclick = async () => { if(shRec) return; if(!shVid.paused) return shPause(); if(await shReady()) shPlayTo(Infinity).catch(() => toast('The video would not play')); };
@@ -1931,14 +1949,14 @@ $('shList').addEventListener('click', async e => { const b = e.target.closest('b
   if(!await shReady()) return;
   if(a === 'watch') shShow(x, true);
   else if(a === 'make') shJob(async () => { await shCaption([x]); if(!shStopAll) await shMake([x], true); });
-  else if(a === 'hearcaps') shJob(async () => { delete x.caps; dropMedia(x); await shCaption([x], true); shCur = x; shSay('Captions written. Check them, the small speech model can mishear words.'); });
+  else if(a === 'hearcaps') shJob(async () => { delete x.caps; dropMedia(x); await shCaption([x], true); shCur = x; shSay('Captions written. Check them, the speech model can mishear words.'); });
   else { shPause(); if(shSet(x, a, shVid.currentTime)){ shCur = x; renderShorts(); shortsSave(); shDraw(); } } });
 
-// ---- making (plays each short once and records the tall canvas) ----
+// ---- making, the simple way: play the short once and record the tall canvas (for browsers without WebCodecs) ----
 function shFileName(x){ return (slug(shName()) || 'video') + '-short-' + String(shorts.indexOf(x) + 1).padStart(2, '0') + '.' + x.media.ext; }
 function shMime(){ const m = 'video/mp4;codecs=avc1.640028,mp4a.40.2'; return window.MediaRecorder && MediaRecorder.isTypeSupported(m) ? m : pickMime(); }
 async function shRecord(x, mime){
-  shPause(); shCur = x; await shAudio(); await shSeekTo(x.s); shDraw();
+  shPause(); shCur = x; await shMusicReady; await shAudio(); await shSeekTo(x.s); shDraw();
   const stream = shCv.captureStream(30); shOut.stream.getAudioTracks().forEach(t => stream.addTrack(t));
   const rec = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: shCv.width > 720 ? 10e6 : 6e6, audioBitsPerSecond: 160000}), parts = [];
   rec.ondataavailable = e => e.data.size && parts.push(e.data);
@@ -1952,7 +1970,71 @@ async function shRecord(x, mime){
   finally { document.removeEventListener('visibilitychange', vis); stream.getVideoTracks().forEach(t => t.stop()); }
   if(failed) throw failed; if(shStopAll) return false;
   dropMedia(x); const blob = new Blob(parts, {type: mime.split(';')[0]}); x.media = {blob, ext: mime.includes('mp4') ? 'mp4' : 'webm', url: URL.createObjectURL(blob)}; return true; }
-const SH_LOCK = ['shSrc', 'shFile', 'shAuto', 'shDoAll', 'shAiUse', 'shLen', 'shN', 'shPick', 'shLang', 'shFit', 'shFace', 'shPos', 'shOwnKind', 'shOwnFile', 'shTitle', 'shPart', 'shCaps', 'shSize', 'shSeek', 'shBack', 'shPlay', 'shFwd', 'shAdd', 'shMakeAll', 'shZip', 'shClear'];
+// ---- fast way (WebCodecs): every film frame is drawn and packed with its own time, so the short is smooth even on a slow computer,
+// and a quick computer finishes sooner than the short is long. The sound comes straight from the file.
+async function shFastSetup(){
+  if(!window.VideoEncoder || !window.AudioEncoder || !shVid.requestVideoFrameCallback) return null;
+  const size = {width: shCv.width, height: shCv.height, bitrate: shCv.width > 720 ? 9e6 : 5e6, framerate: 30}; let video = null;
+  for(const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42e028']) if(await VideoEncoder.isConfigSupported({codec, ...size}).then(r => r.supported, () => false)){ video = {codec, ...size}; break; }
+  const snd = {sampleRate: 48000, numberOfChannels: 2, bitrate: 160000}; let audio = null;
+  for(const codec of ['mp4a.40.2', 'opus']) if(await AudioEncoder.isConfigSupported({codec, ...snd}).then(r => r.supported, () => false)){ audio = {codec, ...snd}; break; }
+  return video && audio ? {video, audio, mux: await import(new URL('mux/mp4-muxer.js', location.href).href)} : null; }
+// film sound + music for one short, mixed without playing it
+async function shSound(x){
+  await shMusicReady;
+  const len = x.e - x.s, d = await soundPart(shFileNow(), x.s, len, false, true).catch(() => null), n = d ? d.length >> 1 : 0; if(!n && !shMusic) return null;
+  const off = new OfflineAudioContext(2, Math.ceil(len * 48000), 48000);
+  if(n){ const b = off.createBuffer(2, n, 48000), l = b.getChannelData(0), r = b.getChannelData(1); for(let i = 0; i < n; i++){ l[i] = d[2 * i]; r[i] = d[2 * i + 1]; } const s = off.createBufferSource(); s.buffer = b; s.connect(off.destination); s.start(); }
+  if(shMusic){ const s = off.createBufferSource(), g = off.createGain(), v = +$('shMusicVol').value; s.buffer = shMusic; s.loop = true; g.gain.setValueAtTime(v, 0); g.gain.setValueAtTime(v, Math.max(0, len - 1.2)); g.gain.linearRampToValueAtTime(0, len); s.connect(g).connect(off.destination); s.start(); }
+  return off.startRendering(); }
+async function shRecordFast(x, F){
+  shPause(); shCur = x; const sound = await shSound(x); if(shStopAll) return false;
+  const {Muxer, ArrayBufferTarget} = F.mux, target = new ArrayBufferTarget(); let failed = null; const bad = e => { failed ??= e; shRec?.finish(); };
+  const mux = new Muxer({target, fastStart: 'in-memory', video: {codec: 'avc', width: shCv.width, height: shCv.height}, ...(sound ? {audio: {codec: F.audio.codec === 'opus' ? 'opus' : 'aac', sampleRate: 48000, numberOfChannels: 2}} : {})});
+  const ve = new VideoEncoder({output: (c, m) => { try { mux.addVideoChunk(c, m); } catch(e){ bad(e); } }, error: bad}); ve.configure(F.video);
+  if(sound){ const ae = new AudioEncoder({output: (c, m) => { try { mux.addAudioChunk(c, m); } catch(e){ bad(e); } }, error: bad}); ae.configure(F.audio);
+    for(let i = 0; i < sound.length; i += 9600){ const n = Math.min(9600, sound.length - i), d = new Float32Array(2 * n); d.set(sound.getChannelData(0).subarray(i, i + n)); d.set(sound.getChannelData(1).subarray(i, i + n), n);
+      const a = new AudioData({format: 'f32-planar', sampleRate: 48000, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(i / 48000 * 1e6), data: d}); ae.encode(a); a.close(); }
+    await ae.flush(); ae.close(); }
+  await shSeekTo(x.s); shF.t = -1;
+  let last = -1, first = 0, key = -9, step = 1, rate = 1, cap = 2, clean = 0, trust = true, over = false, busySeek = false, idle = 0, shown = 0, uneven = 0; const len = x.e - x.s;
+  const add = t => { shDraw(); const at = Math.max(0, t - first), f = new VideoFrame(shCv, {timestamp: Math.round(at * 1e6), duration: Math.round(Math.min(step, 1 / 24) * 1e6)}); ve.encode(f, {keyFrame: at - key >= 2}); if(at - key >= 2) key = at; f.close(); last = t; };
+  const play = () => { shVid.playbackRate = rate; if(shOwn?.playbackRate) shOwn.playbackRate = rate; shOwn?.play?.().catch(() => {}); return shVid.play(); };
+  try {
+    first = shVid.currentTime; add(first);
+    await new Promise((res, rej) => {
+      const end = () => { over = true; shVid.pause(); res(); }; shRec.finish = end; if(failed) end();
+      const vis = () => { if(over) document.removeEventListener('visibilitychange', vis); else if(document.hidden) shVid.pause(); else play().catch(rej); }; document.addEventListener('visibilitychange', vis);
+      const guard = setInterval(() => { if(over) return clearInterval(guard); if(shVid.ended) return end(); if(!shVid.paused || document.hidden || busySeek || ve.encodeQueueSize > 3){ idle = 0; return; } if(++idle > 8){ idle = 0; play().catch(rej); } }, 250);
+      const onFrame = (_, meta) => { if(over) return; shVid.requestVideoFrameCallback(onFrame); const t = meta.mediaTime; if(busySeek) shown = t; if(busySeek || t <= last + 1e-4) return; if(t >= x.s + len) return end();
+        const gap = t - last;
+        // the computer was too slow and skipped a frame: go back to it and play slower
+        if(!trust && uneven < 2 && gap > step * 1.6 && rate > .2){ const was = [rate, cap]; cap = Math.max(.2, rate * .8); rate = cap; clean = 0; trust = true; shown = Infinity; busySeek = true; shVid.pause();
+          shSeekTo(last + step * 1.1).then(() => { busySeek = false; if(over) return;
+            // the same frame is still showing, so nothing was skipped: this film simply holds some frames longer (screen recordings, our own exports), and checking every gap would only cost time
+            if(shown <= last + 1e-4){ [rate, cap] = was; if(++uneven > 1) rate = cap = Math.min(1, rate); } else if(shVid.currentTime > last + step * .5) add(last + step); play().catch(rej); }); return; }
+        if(gap > .005) step = last > first ? Math.min(step, gap) : Math.min(step, Math.max(gap, .016)); trust = last <= first; add(t);
+        if(++clean >= 30 && rate < cap){ clean = 0; rate = Math.min(cap, rate * 1.25); shVid.playbackRate = rate; }
+        if(ve.encodeQueueSize > 12){ shVid.pause(); const w = () => over ? 0 : ve.encodeQueueSize < 4 ? play().catch(rej) : setTimeout(w, 30); w(); } };
+      shVid.requestVideoFrameCallback(onFrame); play().catch(rej); });
+    if(failed) throw failed; if(shStopAll) return false; await ve.flush(); mux.finalize(); }
+  finally { over = true; if(ve.state !== 'closed') ve.close(); shVid.playbackRate = 1; if(shOwn?.playbackRate) shOwn.playbackRate = 1; shPause(); }
+  dropMedia(x); const blob = new Blob([target.buffer], {type: 'video/mp4'}); x.media = {blob, ext: 'mp4', url: URL.createObjectURL(blob)}; return true; }
+
+// ---- music under the short ----
+let shMusic = null, shMusicFile = null, shMusicSrc = null, shMusicGain = null;
+const shBgm = import(new URL('bgm.js', location.href).href).then(m => { $('shMusicKind').querySelector('[value=own]').insertAdjacentHTML('beforebegin', Object.entries(m.MOODS).map(([k, v]) => `<option value="${esc(k)}">${esc(v.name || v.label || k)}</option>`).join('')); return m; }).catch(() => null);
+function shMusicStop(){ try{ shMusicSrc?.stop(); }catch(e){} shMusicSrc = null; }
+function shMusicPlay(){ shMusicStop(); if(!shMusic || !shCur || !shOut) return; const s = shMusicSrc = mixCtx.createBufferSource(); s.buffer = shMusic; s.loop = true; if(!shMusicGain){ shMusicGain = mixCtx.createGain(); shMusicGain.connect(shOut); shMusicGain.connect(shSpk); }
+  shMusicGain.gain.value = +$('shMusicVol').value; s.connect(shMusicGain); s.start(0, Math.max(0, shVid.currentTime - shCur.s) % shMusic.duration); }
+let shMusicReady = Promise.resolve();
+const shMusicLoad = () => shMusicReady = shMusicGet();
+async function shMusicGet(){ const k = $('shMusicKind').value; shMusicStop(); $('shMusicFile').hidden = k !== 'own'; $('shMusicVolBox').hidden = k === 'none'; shMusic = null;
+  try { const b = k === 'none' ? null : k === 'own' ? shMusicFile : await (await shBgm)?.renderMood(k); if(b){ const buf = await getMix().decodeAudioData(await b.arrayBuffer()); if($('shMusicKind').value === k) shMusic = buf; } }
+  catch(e){ console.warn(e); toast('This music file could not be opened'); }
+  if(!shVid.paused && !shRec) shMusicPlay(); }
+
+const SH_LOCK = ['shMusicKind', 'shMusicFile', 'shMusicVol', 'shSrc', 'shFile', 'shAuto', 'shDoAll', 'shAiUse', 'shLen', 'shN', 'shPick', 'shLang', 'shFit', 'shFace', 'shPos', 'shOwnKind', 'shOwnFile', 'shTitle', 'shPart', 'shCaps', 'shSize', 'shSeek', 'shBack', 'shPlay', 'shFwd', 'shAdd', 'shMakeAll', 'shZip', 'shClear'];
 // one long job at a time (finding, captions, making), with a Stop button
 async function shJob(fn){
   if(busy || shRec || player?.rec) return toast('Wait, still working');
@@ -1964,12 +2046,14 @@ async function shJob(fn){
   if(shStopAll) shSay(`Stopped. ${shorts.filter(x => x.media).length} of ${shorts.length} shorts are ready.`); }
 $('shStop').onclick = () => { shStopAll = true; $('shStop').disabled = true; shSay('Stopping…'); shRec?.finish(); };
 async function shMake(list, save1){
-  const mime = shMime(); if(!mime) throw new Error('this browser cannot record video');
-  const total = list.reduce((a, x) => a + x.e - x.s, 0); let done = 0, ok = 0;
+  const F = await shFastSetup().catch(e => { console.warn(e); return null; }), mime = shMime(); if(!F && !mime) throw new Error('this browser cannot record video');
+  const t0 = performance.now(), total = list.reduce((a, x) => a + x.e - x.s, 0); let done = 0, ok = 0;
   const show = () => { if(shStopAll) return; const x = shCur, now = done + (list.includes(x) && !x.media ? Math.min(x.e - x.s, Math.max(0, shVid.currentTime - x.s)) : 0);
-    shBar(now / total); shSay(`Making short ${Math.min(ok + 1, list.length)} of ${list.length} · ${Math.floor(now / total * 100)}% · ${timeLeft(total - now)}. Keep this screen open.`); };
+    shBar(now / total); shSay(`Making short ${Math.min(ok + 1, list.length)} of ${list.length} · ${Math.floor(now / total * 100)}% · ${timeLeft(now > 3 ? (performance.now() - t0) / 1000 / now * (total - now) : total - now)}. Keep this screen open.`); };
   const tick = setInterval(show, 500);
-  try { for(const x of list){ if(shStopAll) return; dropMedia(x); if(await shRecord(x, mime)){ ok++; done += x.e - x.s; renderShorts(); } } } finally { clearInterval(tick); }
+  try { for(const x of list){ if(shStopAll) return; dropMedia(x);
+    let made = false; if(F) try { made = await shRecordFast(x, F); } catch(e){ console.warn('Fast way failed, recording live instead', e); if(!mime) throw e; if(!shStopAll) made = await shRecord(x, mime); } else made = await shRecord(x, mime);
+    if(made){ ok++; done += x.e - x.s; renderShorts(); } } } finally { clearInterval(tick); }
   if(!ok) return; shSay(save1 ? 'Short ready.' : `Done: ${ok} shorts ready.`);
   if(save1) await saveFile(shFileName(list[0]), list[0].media.blob); }
 $('shMakeAll').onclick = async () => { if(busy || shRec) return toast('Wait, still working'); if(await shReady()) shJob(async () => { const list = shorts.slice(); await shCaption(list); if(!shStopAll) await shMake(list); }); };
@@ -1984,6 +2068,9 @@ function shLook(){ const f = $('shFit').value, own = f === 'two' || f === 'circl
   if(shBlob && shNeedsFace()) shFaces().then(() => { if(!shRec && shVid.paused){ shF.t = -1; shDraw(); } }); }
 const shRedo = () => { shLook(); shortsSave(); shDraw(); if(shorts.some(x => x.media)){ shorts.forEach(dropMedia); renderShorts(); shSay('The look changed, so make the shorts again.'); } };
 for(const id of ['shFit', 'shPos', 'shFace', 'shTitle', 'shPart', 'shCaps', 'shSize', 'shOwnKind']) $(id).addEventListener(id === 'shPos' ? 'input' : 'change', shRedo);
+const shMusicRedo = async () => { await shMusicLoad(); if(shorts.some(x => x.media)){ shorts.forEach(dropMedia); renderShorts(); shSay('The music changed, so make the shorts again.'); } };
+$('shMusicKind').onchange = shMusicRedo; $('shMusicFile').onchange = e => { shMusicFile = e.target.files[0] || shMusicFile; shMusicRedo(); };
+$('shMusicVol').oninput = () => { if(shMusicGain) shMusicGain.gain.value = +$('shMusicVol').value; }; $('shMusicVol').onchange = shMusicRedo;
 $('shOwnFile').onchange = async e => { const f = e.target.files[0]; if(!f) return; if(shOwn){ shOwn.pause?.(); URL.revokeObjectURL(shOwn.src); }
   const v = f.type.startsWith('video/'), el = document.createElement(v ? 'video' : 'img'); if(v){ el.muted = true; el.loop = true; el.playsInline = true; el.preload = 'auto'; }
   const ok = await new Promise(r => { el[v ? 'onloadeddata' : 'onload'] = () => r(true); el.onerror = () => r(false); el.src = URL.createObjectURL(f); });

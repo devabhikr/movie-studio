@@ -13,8 +13,12 @@ A one-page app for making movie explanation videos. It runs in the phone or comp
 
 Speech model: Xenova/whisper-tiny (Apache-2.0), run with @xenova/transformers 2.17.2 (Apache-2.0), files in `stt/`.
 
+Speech model for Hindi and other Indian languages: Meta Omnilingual ASR 300M CTC int8 (Apache-2.0), exported by sherpa-onnx, run with ONNX Runtime Web (MIT), files in `stt/indic/`. The model itself (365 MB) comes from Hugging Face the first time and stays in the browser.
+
 Sound reader: ffmpeg.wasm (@ffmpeg/ffmpeg 0.12.15, MIT; @ffmpeg/core 0.12.10, GPL-2.0-or-later), files in `ff/`.
 
 Face finder: MediaPipe Tasks Vision 1.5.0 with the BlazeFace short-range model (Apache-2.0), files in `face/`.
+
+Video packing: mp4-muxer 5.2.2 (MIT), files in `mux/`.
 
 Ideas for the shorts maker came from reading open source clip makers: ClipsKitty (sound signals, whole sentences), AI-Youtube-Shorts-Generator (what makes a moment strong, scores, no overlaps, long videos in parts) and OpenClipper (split screens, steady framing). No code was copied.
