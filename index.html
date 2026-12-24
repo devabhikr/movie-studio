@@ -187,6 +187,8 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     <div class="row">
       <label>Language <select id="pLang"><option value="Hindi">Hindi (हिंदी)</option><option value="Hinglish">Hinglish (Roman)</option><option value="English">English</option><option value="Urdu">Urdu (اردو)</option><option value="Bengali">Bengali (বাংলা)</option><option value="Marathi">Marathi (मराठी)</option><option value="Gujarati">Gujarati (ગુજરાતી)</option><option value="Punjabi">Punjabi (ਪੰਜਾਬੀ)</option><option value="Tamil">Tamil (தமிழ்)</option><option value="Telugu">Telugu (తెలుగు)</option><option value="Kannada">Kannada (ಕನ್ನಡ)</option><option value="Malayalam">Malayalam (മലയാളം)</option><option value="Odia">Odia (ଓଡ଼ିଆ)</option><option value="Bhojpuri">Bhojpuri (भोजपुरी)</option><option value="Nepali">Nepali (नेपाली)</option><option value="Spanish">Spanish (Español)</option><option value="Portuguese">Portuguese (Português)</option><option value="French">French (Français)</option><option value="Arabic">Arabic (العربية)</option><option value="Indonesian">Indonesian (Bahasa)</option><option value="Korean">Korean (한국어)</option><option value="Japanese">Japanese (日本語)</option></select></label>
       <label>Style <select id="pTone"><option value="fun">Fun and simple</option><option value="drama">Dramatic storyteller</option><option value="kids">For kids</option></select></label>
+      <label>Movie type <select id="pGenre"><option value="auto">AI decides</option><option value="crime">Thriller / crime</option><option value="action">Action / adventure</option><option value="family">Family / drama</option><option value="love">Love story</option><option value="comedy">Comedy</option><option value="horror">Horror</option><option value="scifi">Sci-fi / fantasy</option><option value="history">History / war</option></select></label>
+      <label>Ending <select id="pEnd"><option value="full">Tell the full ending</option><option value="secret">Keep it secret</option></select></label>
     </div>
     <div class="row"><input id="pMovie" placeholder="Movie name (optional)" style="flex:1"><button id="pCopy" class="go">Copy explain prompt</button></div>
     <div id="pParts" class="row"></div>
@@ -195,6 +197,8 @@ kbd{font:700 12px ui-monospace,monospace;background:var(--ink);color:var(--bg);b
     <p class="hint" style="margin-top:10px">Paste the AI's answer here. Each "Scene 1:", "Scene 2:" line goes to its scene, plus "Intro:" and "Outro:".</p>
     <textarea id="sayPaste" rows="4" placeholder="Intro: आपने ऐसी फिल्म पहले कभी नहीं देखी होगी…&#10;Scene 1: हमारी कहानी शुरू होती है एक छोटे से शहर से…"></textarea>
     <div class="row"><button id="sayUse" class="sm">Use this text</button><span class="hint" id="sayInfo"></span></div>
+    <div class="row"><button id="pPolish" class="sm">Copy "make the story better" prompt</button></div>
+    <p class="hint">Optional second step. After "Use this text", this asks the AI to check its own story (weak first line, jumps between scenes, repeated words, lines that are too long or too short) and write it again. Paste the new answer in the same box.</p>
   </section>
 
 
@@ -331,10 +335,10 @@ function toast(msg){ const el = $('toast'); el.textContent = msg; el.hidden = fa
 const KEY = 'mes.v1';
 function meta(){ return scenes.map(({id,title,s,e,shot,kind,text,say,cuts}) => ({id,title,s,e,shot,kind,text,say,cuts})); }
 let intro = '', outro = '';
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify({scenes:meta(), subRaw: subRaw.length < 1500000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value, range: $('rangeIn').value, cut: $('vCut').value, trans: $('vTrans').value, lang: $('pLang').value})); }catch(e){} }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify({scenes:meta(), subRaw: subRaw.length < 1500000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value, range: $('rangeIn').value, cut: $('vCut').value, trans: $('vTrans').value, lang: $('pLang').value, tone: $('pTone').value, genre: $('pGenre').value, ending: $('pEnd').value})); }catch(e){} }
 function restore(d){ if(!d) return; if(d.subRaw){ subRaw = d.subRaw; cues = parseSubs(subRaw); renderCues(); }
   if(Array.isArray(d.scenes)) scenes = d.scenes.map(x => ({...x})); videoName = d.videoName || '';
-  intro = d.intro || ''; outro = d.outro || ''; if(d.style) $('vStyle').value = d.style; if(d.channel) $('vChannel').value = d.channel; if(d.movie) $('pMovie').value = d.movie; if(d.range) $('rangeIn').value = d.range; if(d.cut != null) $('vCut').value = d.cut; if(d.trans) $('vTrans').value = d.trans; if(d.lang) $('pLang').value = d.lang; if(d.target){ $('vTarget').value = d.target; } showTarget();
+  intro = d.intro || ''; outro = d.outro || ''; if(d.style) $('vStyle').value = d.style; if(d.channel) $('vChannel').value = d.channel; if(d.movie) $('pMovie').value = d.movie; if(d.range) $('rangeIn').value = d.range; if(d.cut != null) $('vCut').value = d.cut; if(d.trans) $('vTrans').value = d.trans; if(d.lang) $('pLang').value = d.lang; if(d.tone) $('pTone').value = d.tone; if(d.genre) $('pGenre').value = d.genre; if(d.ending) $('pEnd').value = d.ending; if(d.target){ $('vTarget').value = d.target; } showTarget();
   if(videoName && scenes.length) $('vidHint').textContent = 'Open "' + videoName + '" again to make pictures and clips. Your scenes are kept.';
   renderScenes(); }
 
@@ -741,36 +745,116 @@ function langEnd(lang){
   if(lang === 'English') return '';
   const sc = lang === 'Hinglish' ? 'Hindi in Roman letters' : LANG_SCRIPT[lang];
   return `Remember: the narration must be in ${lang}${sc ? ' (' + sc + ')' : ''}, not English. Keep only the labels "Intro:", "Scene N:" and "Outro:" in English.`; }
-$('pLang').onchange = () => { save(); if(!$('pPreview').hidden && scenes.length){ const parts = renderParts(); $('pPreview').textContent = parts[0]; } };
+for(const id of ['pLang', 'pTone', 'pGenre', 'pEnd']) $(id).onchange = () => { save(); if(!$('pPreview').hidden && scenes.length){ const parts = renderParts(); $('pPreview').textContent = parts[0]; } };
 const PART_MAX = 24000; // characters per prompt, so it fits in one AI chat message
 function clipText(t, max){ t = t || ''; if(t.length <= max) return t; const h = Math.floor(max / 2); return t.slice(0, h) + ' … ' + t.slice(-h); }
+const TONES = {fun:'fun, simple and exciting, like a friendly YouTuber', drama:'dramatic and gripping, like a storyteller building suspense', kids:'very simple and gentle, for children'};
+// what the story should lean on for each kind of movie
+const GENRES = {
+  auto: 'Work out what kind of movie this is and lean on what its fans enjoy most.',
+  crime: 'This is a thriller or crime story. Lean on clues, doubts, hidden motives and who is lying. Let the viewer suspect someone before the truth comes out.',
+  action: 'This is an action or adventure story. Lean on the goal, the growing danger and the hard choices. Say what is lost if the hero fails.',
+  family: 'This is a family or drama story. Lean on relationships, secrets, sacrifice and hard choices. Say what each person feels and why.',
+  love: 'This is a love story. Lean on longing, misunderstandings and what keeps the two people apart.',
+  comedy: 'This is a comedy. Lean on misunderstandings and how one small mistake grows bigger. Set up each joke, then land it in a short line.',
+  horror: 'This is a horror story. Lean on small details that feel wrong. Build the fear slowly and hold back what is really there.',
+  scifi: 'This is a sci-fi or fantasy story. Explain the rules of this world in very simple words, then lean on what they cost the characters.',
+  history: 'This is a history or war story. Say in simple words what was at stake at that time, then lean on loyalty, courage and sacrifice.'};
+// where each part of the story falls, worked out from the number of scenes
+function storyShape(n){
+  if(n < 6) return '';
+  const a = Math.ceil(n * .2), b = Math.floor(n * .7), span = (x, y) => x === y ? `scene ${x}` : `scenes ${x} to ${y}`;
+  return `- Shape: ${span(1, a)} set up the main person, what they want and the problem. ${span(a + 1, b).replace(/^s/, 'S')} make the trouble grow. ${span(b + 1, n - 1).replace(/^s/, 'S')} hold the biggest twist and the climax. Scene ${n} shows how it settles. If the movie's big moment falls in another scene, follow the movie.\n`; }
+// how a good narrator tells it; shared by the first prompt and the "make the story better" prompt
+function storyRules(){
+  const lang = $('pLang').value, kids = $('pTone').value === 'kids';
+  const link = lang === 'Hindi' ? ' (like "लेकिन उसे नहीं पता था कि...", "इसी वजह से...", "और यहीं से खेल बदलता है...")' : lang === 'Hinglish' ? ' (like "Lekin use nahi pata tha ki...", "Isi wajah se...", "Aur yahin se khel badalta hai...")' : '';
+  return `- One connected story: each scene must follow from the one before it. Join them with cause and effect ("because of this", "but", "so now")${link}, never just "then" and "after that". Do not repeat the same joining words.\n` +
+    `- In each scene say what changes, why the person does it, and what it could cost them. Do not only describe the picture.\n` +
+    `- ${kids ? 'Every few scenes, ask a gentle question that makes children curious, and answer it later. Keep it kind, never scary.' : 'Every 2 or 3 scenes, open a question or a doubt in the viewer\'s mind, and answer it in a later scene. Do not put a cliffhanger in every scene.'}\n` +
+    `- Give each main person one name and use only that name. The first time, say who they are in a few words. The subtitles do not say who is speaking, so if you are not sure, say "the boy" or "her father" instead of guessing.\n` +
+    `- It will be read aloud: short spoken sentences, one idea in each, some very short. Write numbers as words. No emojis, brackets, bold text or stage directions.\n` +
+    `- No empty lines such as "in this scene we see", "it is worth noting", "in conclusion" or "this movie teaches us", in any language.\n`; }
+const TRUTH = 'Use only events that are in the text below. You may use what you know about the movie for names and relationships, but if it does not match the text, trust the text. Never invent an event.';
+const END_RULE = {full: 'tell clearly how the story ends', secret: 'do NOT reveal the final twist or the ending anywhere; stop at the biggest question and make the viewer want to watch the movie'};
+function answerForm(first, last, part, parts){
+  return `\nAnswer ONLY in this form, one line per scene (keep these labels in English):\n${part === 1 ? 'Intro: ...\n' : ''}Scene ${first}: ...\n${last > first ? `Scene ${first + 1}: ...\n` : ''}${last > first + 1 ? `(and so on, up to Scene ${last})\n` : ''}${part === parts ? 'Outro: ...\n' : ''}\n`; }
 function promptHead(movie, part, parts, first, last){
-  const lang = $('pLang').value, tone = {fun:'fun, simple and exciting, like a friendly YouTuber', drama:'dramatic and gripping, like a storyteller building suspense', kids:'very simple and gentle, for children'}[$('pTone').value];
-  const words = wordsPerScene(), mins = +$('vTarget').value || 10;
-  return `You are writing the voiceover for a YouTube movie explanation video${movie ? ' about "' + movie + '"' : ''}.\n` +
-    (parts > 1 ? `This is PART ${part} of ${parts} (scenes ${first} to ${last}). ${part > 1 ? 'Continue the story from the earlier parts; do not repeat them. ' : ''}Answer only for these scenes.\n` : '') +
-    `${langRule(lang)}\nTone: ${tone}.\nFor each scene, write what the narrator says while that scene is on screen: tell what happens and why it matters, in your own words. Do not copy the dialogue.\nThe whole video must be ${mins} minutes long, so write about ${words} words per scene (never more than ${Math.round(words * 1.15)}), and keep the Intro and Outro to one short sentence each.\n` +
-    (part === 1 ? `Start with one hook line labelled "Intro:". ` : '') + (part === parts ? `End with one line labelled "Outro:".` : '') +
-    `\nAnswer ONLY in this form, one line per scene (keep these labels in English):\nScene ${first}: ...\nScene ${first + 1}: ...\n\n`; }
+  const words = wordsPerScene(), mins = +$('vTarget').value || 10, end = $('pEnd').value;
+  const prev = part > 1 ? (scenes[first - 2]?.say || '').trim() : '';
+  return `You are a top movie explainer on YouTube. You are writing the voiceover for a movie explanation video${movie ? ' about "' + movie + '"' : ''}. Viewers who never saw the movie must understand it and keep watching to the end.\n` +
+    (parts > 1 ? `This is PART ${part} of ${parts} (scenes ${first} to ${last}). ${part > 1 ? 'Continue the story from the earlier parts; do not repeat them, and keep the same names for people. ' : ''}Answer only for these scenes.\n` : '') +
+    (prev ? `The narration just before this part ended with: "${prev.slice(-300)}"\n` : '') +
+    `${langRule($('pLang').value)}\nTone: ${TONES[$('pTone').value]}.\n${GENRES[$('pGenre').value] || GENRES.auto}\n\n` +
+    `FIRST, before you write (do not show this): read everything below and work out who the main person is, what they want, who or what stands in the way, how people are related, the biggest twist, and how it ends. Then write the story around that.\n\n` +
+    `RULES\n` +
+    `- For each scene, write what the narrator says while that scene is on screen, in your own words. Do not copy the dialogue.\n` +
+    storyRules() + storyShape(scenes.length) +
+    (part === 1 ? `- "Intro:" is the hook, one or two short sentences (at most 25 words): a person in trouble, plus something surprising, plus a question the viewer needs answered. Use a real moment from this story. No greeting, no "welcome to my channel".\n` : '') +
+    `- Ending: ${END_RULE[end]}.\n` +
+    (part === parts ? `- "Outro:" is one short sentence (at most 15 words) that leaves a feeling or a question${end === 'secret' ? ' without giving the ending away' : ''}.\n` : '') +
+    `- ${TRUTH}\n- "Skipped before this scene" lines are parts the viewer will not see. Use them only to understand the story and, when needed, to explain the jump in a few words.\n- If a scene is only credits, an ad or a song, use its line to connect the scenes around it.\n` +
+    `- Length: the whole video must be ${mins} minutes long, so write about ${words} words per scene (never more than ${Math.round(words * 1.15)}).\n` +
+    answerForm(first, last, part, parts); }
 // voice speed is about 2.5 words a second; leave time for the intro, the outro and the small pause around each scene
-function wordsPerScene(){ const n = Math.max(1, scenes.length), sec = (+$('vTarget').value || 10) * 60 - 14 - n * 1.2;
+function wordsPerScene(){ const n = Math.max(1, scenes.length), sec = (+$('vTarget').value || 10) * 60 - 20 - n * 1.2;
   return Math.max(12, Math.round(Math.max(n * 5, sec) * 2.5 / n)); }
-function explainParts(){
-  const movie = $('pMovie').value.trim();
-  const blocks = scenes.map((sc, i) => { const t = (sc.text || '').trim(); const title = sc.title && !t.startsWith(sc.title.slice(0, 20)) ? ': ' + sc.title : '';
-    return `Scene ${i+1} (${fmt(sc.s)} to ${fmt(sc.e)})${title}\nWhat is said: ${clipText(t, 1800) || '(no dialogue)'}`; });
+// a few of the longest lines from the dialogue between two scenes, in order, so the AI knows what the viewer missed
+function skippedTalk(s, e, max){
+  if(max < 100 || e - s < 45) return '';
+  const list = cues.filter(c => c.s >= s && c.e <= e); if(!list.length) return '';
+  const n = Math.min(list.length, Math.max(1, Math.floor(max / 60))), out = [];
+  for(let k = 0; k < n; k++) out.push(list.slice(Math.floor(k * list.length / n), Math.floor((k + 1) * list.length / n)).reduce((a, c) => c.text.length > a.text.length ? c : a).text);
+  const each = Math.floor(max / n) - 3; return out.map(t => t.length > each ? t.slice(0, each) + '…' : t).join(' / '); }
+const HEAD_ROOM = 5500, OUTLINE = 3000; // characters kept free for the rules, and for the list of later scenes in part 1
+function splitParts(blocks, room, firstLess){
   const groups = []; let cur = [], size = 0;
-  blocks.forEach((b, i) => { if(cur.length && size + b.length > PART_MAX){ groups.push(cur); cur = []; size = 0; } cur.push(i); size += b.length + 2; });
-  if(cur.length) groups.push(cur);
-  return groups.map((g, k) => promptHead(movie, k + 1, groups.length, g[0] + 1, g[g.length - 1] + 1) + g.map(i => blocks[i]).join('\n\n') + (langEnd($('pLang').value) ? '\n\n' + langEnd($('pLang').value) : '')); }
+  blocks.forEach((b, i) => { if(cur.length && size + b.length > room - (groups.length ? 0 : firstLess)){ groups.push(cur); cur = []; size = 0; } cur.push(i); size += b.length + 2; });
+  if(cur.length) groups.push(cur); return groups; }
+function explainParts(){
+  const movie = $('pMovie').value.trim(), room = PART_MAX - HEAD_ROOM, N = scenes.length;
+  const base = scenes.map((sc, i) => { const t = (sc.text || '').trim(); const title = sc.title && !t.startsWith(sc.title.slice(0, 20)) ? ': ' + sc.title : '';
+    return `Scene ${i+1} (${fmt(sc.s)} to ${fmt(sc.e)})${title}\nWhat is said: ${clipText(t, 1800) || '(no dialogue)'}`; });
+  const total = base.reduce((a, b) => a + b.length + 2, 0);
+  // skipped dialogue fills the space that is left, so a prompt that fits in one message stays in one message
+  const per = total > room ? 150 : Math.min(400, Math.floor((room - total) / (N + 1)) - 50);
+  const blocks = base.map((b, i) => { const t = skippedTalk(i ? scenes[i-1].e : 0, scenes[i].s, per); return (t ? `(Skipped before this scene: ${t})\n` : '') + b; });
+  const after = $('pEnd').value === 'secret' || !N ? '' : skippedTalk(scenes[N-1].e, Infinity, per);
+  if(after) blocks[N-1] += `\n(Said after this scene, not shown: ${after})`;
+  const many = blocks.reduce((a, b) => a + b.length + 2, 0) > room;
+  const groups = splitParts(blocks, room, many ? OUTLINE : 0), end = langEnd($('pLang').value);
+  return groups.map((g, k) => { const last = g[g.length - 1]; let later = '';
+    if(k === 0 && groups.length > 1){ const rest = scenes.slice(last + 1), each = Math.min(120, Math.floor(OUTLINE / rest.length) - 12);
+      if(each > 15) later = '\n\nLATER SCENES (only so you know where the story goes; do not narrate them now and do not give them away):\n' + rest.map((sc, j) => `${last + 2 + j}. ${(sc.title || sc.text || '').trim().slice(0, each)}`).join('\n'); }
+    return promptHead(movie, k + 1, groups.length, g[0] + 1, last + 1) + g.map(i => blocks[i]).join('\n\n') + later + (end ? '\n\n' + end : ''); }); }
 function explainPrompt(){ return explainParts().join('\n\n=====\n\n'); }
+// second step: the AI checks the story it wrote and writes it again
+function polishParts(){
+  const movie = $('pMovie').value.trim(), words = wordsPerScene(), N = scenes.length, count = $('pLang').value !== 'Japanese';
+  const blocks = scenes.map((sc, i) => { const t = (sc.say || '').trim(), n = wordsOf(t).length;
+    const note = !t ? ' [EMPTY, write it]' : count && n > words * 1.2 ? ` [too long: ${n} words]` : count && n < words * .7 ? ` [too short: ${n} words]` : '';
+    return `Scene ${i+1}${note}: ${t}` + (t ? '' : `\nWhat is said in the movie: ${clipText((sc.text || '').trim(), 600) || '(no dialogue)'}`); });
+  const groups = splitParts(blocks, PART_MAX - HEAD_ROOM, 0), end = langEnd($('pLang').value);
+  return groups.map((g, k) => { const first = g[0] + 1, last = g[g.length - 1] + 1, parts = groups.length, part = k + 1;
+    return `You are a strict script editor for a top movie explainer channel on YouTube. Below is the voiceover for a video${movie ? ' about "' + movie + '"' : ''}. Make it a better story.\n` +
+      (parts > 1 ? `This is PART ${part} of ${parts} (scenes ${first} to ${last}). Answer only for these scenes.\n` : '') +
+      `${langRule($('pLang').value)}\nTone: ${TONES[$('pTone').value]}.\n${GENRES[$('pGenre').value] || GENRES.auto}\n\n` +
+      `FIRST, check it silently: Would the Intro stop someone from scrolling? Is it clear who everyone is? Does each scene follow from the one before? Where would a viewer get bored? Which words or sentence starts repeat? Then write every scene again with those problems fixed. Keep lines that already work.\n\nRULES\n` +
+      storyRules() + `- Ending: ${END_RULE[$('pEnd').value]}.\n- Keep the same events in the same scenes. Do not add an event that is not in the text below.\n` +
+      `- Length: about ${words} words per scene (never more than ${Math.round(words * 1.15)}). Fix the scenes marked too long or too short (to make one longer, explain feelings and reasons, not new events), and leave the marks out of your answer.\n` +
+      (part === 1 ? '- "Intro:" is the hook: one or two short sentences, at most 25 words. No greeting.\n' : '') + (part === parts ? '- "Outro:" is one short sentence, at most 15 words.\n' : '') +
+      answerForm(first, last, part, parts) + 'THE VOICEOVER NOW\n' + (part === 1 ? `Intro: ${intro || '[EMPTY, write it]'}\n` : '') + g.map(i => blocks[i]).join('\n') + (part === parts ? `\nOutro: ${outro || '[EMPTY, write it]'}` : '') + (end ? '\n\n' + end : ''); }); }
+let promptKind = 'explain'; // which prompt the box shows: 'explain' or 'polish'
+const promptParts = () => promptKind === 'polish' ? polishParts() : explainParts();
 function renderParts(){
-  const parts = explainParts(); const box = $('pParts');
-  box.innerHTML = parts.length > 1 ? `<p class="hint">Your movie is long, so the prompt is in ${parts.length} parts. Copy part 1, paste it in the AI, copy its answer into the box below and tap "Use this text". Then do part 2, and so on.</p>` + parts.map((p, i) => `<button class="sm" data-part="${i}">Copy part ${i+1} of ${parts.length}</button>`).join(' ') : '';
+  const parts = promptParts(); const box = $('pParts');
+  box.innerHTML = parts.length > 1 ? `<p class="hint">Your movie is long, so the prompt is in ${parts.length} parts. Copy part 1, paste it in the AI, copy its answer into the box below and tap "Use this text". Then do part 2 in the same AI chat, and so on.</p>` + parts.map((p, i) => `<button class="sm" data-part="${i}">Copy part ${i+1} of ${parts.length}</button>`).join(' ') : '';
   return parts; }
-$('pCopy').onclick = () => { if(!scenes.length) return toast('Add scenes first'); const parts = renderParts();
-  $('pPreview').textContent = parts[0]; $('pPreview').hidden = false; copy(parts[0], parts.length > 1 ? `Part 1 of ${parts.length} copied. Paste it in ChatGPT, Claude or Gemini.` : 'Prompt copied. Paste it in ChatGPT, Claude or Gemini.'); };
-$('pParts').onclick = e => { const b = e.target.closest('[data-part]'); if(!b) return; const parts = explainParts(); const i = +b.dataset.part;
+function copyPrompt(kind){ promptKind = kind; const parts = renderParts();
+  $('pPreview').textContent = parts[0]; $('pPreview').hidden = false; copy(parts[0], parts.length > 1 ? `Part 1 of ${parts.length} copied. Paste it in ChatGPT, Claude or Gemini.` : 'Prompt copied. Paste it in ChatGPT, Claude or Gemini.'); }
+$('pCopy').onclick = () => { if(!scenes.length) return toast('Add scenes first'); copyPrompt('explain'); };
+$('pPolish').onclick = () => { if(!scenes.some(sc => (sc.say || '').trim())) return toast('First paste the AI\'s story and tap "Use this text"'); copyPrompt('polish'); };
+$('pParts').onclick = e => { const b = e.target.closest('[data-part]'); if(!b) return; const parts = promptParts(); const i = +b.dataset.part; if(!parts[i]) return renderParts();
   $('pPreview').textContent = parts[i]; copy(parts[i], `Part ${i+1} of ${parts.length} copied`); b.classList.add('go'); };
 
 async function copy(text, msg){ try{ await navigator.clipboard.writeText(text); toast(msg); }
@@ -1683,7 +1767,7 @@ shortsRestore();
 // ---------- start ----------
 function start(d){ if(d && d.scenes) restore(d); else { try{ restore(JSON.parse(localStorage.getItem(KEY) || 'null')); }catch(e){ renderScenes(); } } if(!scenes.length) renderScenes(); }
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({scenes: meta(), subRaw: subRaw.length < 400000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value, range: $('rangeIn').value, cut: $('vCut').value, lang: $('pLang').value}));
+hot?.snapshot?.(() => ({scenes: meta(), subRaw: subRaw.length < 400000 ? subRaw : '', videoName, intro, outro, style: $('vStyle').value, channel: $('vChannel').value, movie: $('pMovie').value, target: $('vTarget').value, range: $('rangeIn').value, cut: $('vCut').value, lang: $('pLang').value, tone: $('pTone').value, genre: $('pGenre').value, ending: $('pEnd').value}));
 hot?.ready ? hot.ready(start) : start(hot?.data ?? null);
 }
 </script>
