@@ -60,15 +60,19 @@ function level(y){
   for(let i = 0; i < n; i++){ p[i] = Math.sqrt((sum[Math.min(n, i + h)] - sum[Math.max(0, i - h)]) / (2 * h)); if(p[i] > top) top = p[i]; }
   for(let i = 0; i < n; i++) y[i] /= Math.max(p[i], .25 * top + 1e-6); }
 
+// a vowel sign needs a letter before it: without one the screen shows a dotted circle
+const tidy = w => w.replace(/^\p{M}+/u, '').replace(/[\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0BCD\u0C4D\u0CCD\u0D4D]+(?=\p{M})/gu, '').replace(/([\u093E-\u094C])[\u093E-\u094C]+/g, '$1').normalize('NFC');
+
 async function hear(x, lang){
-  const s = await load(), {names, of} = table(lang), words = [];
+  const s = await load(), {names, of} = table(lang), words = []; let latin = 0, indic = 0;     // which letters the model itself would write: English speech comes out in Latin ones
   for(const [a, b] of pieces(x)){
     const y = x.slice(a, b); level(y); let m = 0, q = 0; for(const v of y) m += v; m /= y.length; for(const v of y) q += (v - m) ** 2; q = Math.sqrt(q / y.length) + 1e-5; for(let i = 0; i < y.length; i++) y[i] = (y[i] - m) / q;
     const {logits} = await s.run({x: new ort.Tensor('float32', y, [1, y.length])}), [, T, V] = logits.dims, L = logits.data, P = new Float32Array(names.length), sec = (b - a) / RATE / T;
-    let prev = -1, w = null; const end = () => { if(w){ w.w = w.w.replace(/^\p{M}+/u, '').normalize('NFC'); if(/\p{L}/u.test(w.w)) words.push(w); } w = null; };
-    for(let f = 0; f < T; f++){ const o = f * V; let mx = -Infinity; for(let k = 0; k < V; k++) if(L[o + k] > mx) mx = L[o + k];
+    let prev = -1, w = null; const end = () => { if(w){ w.w = tidy(w.w); if(/\p{L}/u.test(w.w)) words.push(w); } w = null; };
+    for(let f = 0; f < T; f++){ const o = f * V; let mx = -Infinity, top = 0; for(let k = 0; k < V; k++) if(L[o + k] > mx){ mx = L[o + k]; top = k; }
       let sum = 0, blank = 0; P.fill(0); for(let k = 0; k < V; k++){ const d = L[o + k] - mx; if(d < -14) continue; const p = Math.exp(d); sum += p; if(k < 4) blank += p; else if(of[k] >= 0) P[of[k]] += p; }
       if(blank / sum > .6){ prev = -1; continue; }
+      if(/\p{Script=Latin}/u.test(tokens[top])) latin++; else if(of[top] > 0) indic++;
       let c = 0; for(let k = 1; k < P.length; k++) if(P[k] > P[c]) c = k; if(P[c] < sum * 1e-4) continue;     // sounds like no letter of this language
       const t = a / RATE + f * sec; if(c === prev){ if(w) w.e = t + sec; continue; } prev = c;
       if(names[c] === ' '){ end(); continue; } w ??= {w: '', s: t, e: t}; w.w += names[c]; w.e = t + sec; }
@@ -76,7 +80,7 @@ async function hear(x, lang){
   // short lines of up to 5 words, a new one after every pause: the captions stay in time with the voice
   const chunks = []; let c = null;
   for(const v of words){ if(!c || c.n >= 5 || v.s - c.timestamp[1] > .6){ c = {n: 0, text: '', timestamp: [v.s, v.e]}; chunks.push(c); } c.text += (c.text ? ' ' : '') + v.w; c.timestamp[1] = v.e + .1; c.n++; }
-  return {text: words.map(v => v.w).join(' '), chunks: chunks.map(({text, timestamp}) => ({text, timestamp}))}; }
+  return {latin: latin / Math.max(1, latin + indic), text: words.map(v => v.w).join(' '), chunks: chunks.map(({text, timestamp}) => ({text, timestamp}))}; }
 
 self.onmessage = async e => { const {id, audio, opts} = e.data;
   try { if(!audio){ await load(); self.postMessage({id, ready: true}); return; } self.postMessage({id, out: await hear(audio, opts.language)}); }
