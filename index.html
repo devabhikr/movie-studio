@@ -1658,8 +1658,8 @@ $('srtDl').onclick = () => saveFile((slug(movieName()) || 'movie') + '.srt', sub
 let sttWorker = null, sttStop = false, audioCtx = null, mediaSrc = null, outGain = null;
 const STT_BASE = new URL('stt/', location.href).href;
 const sttWorkers = [];
-// Indian languages use a bigger model (stt/indic/worker.js), because the small Whisper cannot write them. It has no translation, so "Write in English" stays with Whisper.
-const INDIC = new Set(['hindi', 'bengali', 'marathi', 'gujarati', 'punjabi', 'tamil', 'telugu', 'kannada', 'malayalam', 'odia', 'nepali']);
+// Indian languages use their own models (stt/indic/worker.js), because the small Whisper cannot write them. It has no translation, so "Write in English" stays with Whisper.
+const INDIC = new Set(['hindi', 'bengali', 'marathi', 'gujarati', 'punjabi', 'tamil', 'telugu', 'kannada', 'malayalam', 'odia', 'nepali', 'urdu']);
 const isIndic = o => !!o && INDIC.has(o.language) && o.task !== 'translate';
 function getWorker(i = 0, indic = false){
   if(sttWorkers[i] && sttWorkers[i].indic !== indic){ sttWorkers[i].terminate(); sttWorkers[i] = null; }
@@ -1679,7 +1679,7 @@ self.onmessage = async e => { const {id, audio, opts} = e.data;
 let reqId = 0;
 function ask(audio, opts, wi = 0){ const w = getWorker(wi, isIndic(opts)); const id = ++reqId;
   return new Promise((res, rej) => { const on = e => { const d = e.data;
-      if(d.progress){ const p = d.progress; if(p.status === 'progress' && p.file && /onnx/.test(p.file)) (shRec ? $('shInfo') : $('sttInfo')).textContent = `Getting the speech model${w.indic ? ', 365 MB' : ''} (only the first time)… ${Math.round(p.progress || 0)}%`; return; }
+      if(d.progress){ const p = d.progress; if(p.status === 'progress' && p.file && /onnx/.test(p.file)) (shRec ? $('shInfo') : $('sttInfo')).textContent = `Getting the speech model${w.indic ? ', 138 MB' : ''} (only the first time)… ${Math.round(p.progress || 0)}%`; return; }
       if(d.id !== id) return; w.removeEventListener('message', on); w.removeEventListener('error', er); d.error ? rej(new Error(d.error)) : res(d); };
     const er = e => { w.removeEventListener('message', on); rej(new Error(e.message || 'speech engine failed to start')); };
     w.addEventListener('message', on); w.addEventListener('error', er); w.postMessage({id, audio, opts}, audio ? [audio.buffer] : []); }); }
@@ -1714,6 +1714,8 @@ function dedupe(t){ let w = t.split(/\s+/);
       if(out.length >= 2 * n){ const a = out.slice(-n).join(' ').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ''), b = out.slice(-2 * n, -n).join(' ').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ''); if(a && a === b) out.splice(-n, n); } }
     w = out; }
   return w.join(' '); }
+// only the small Whisper repeats itself. The Indian models do not, so there a repeated word was really said twice
+const heardLines = (out, opts) => (isIndic(opts) ? out.chunks || [] : madeUp(out.chunks || [])).map(c => ({...c, text: isIndic(opts) ? c.text.trim() : dedupe((c.text || '').trim())}));
 // read the sound straight from the file with ffmpeg (no playing), much faster than listening
 let ffP = null;
 function getFF(){
@@ -1761,7 +1763,7 @@ $('sttGo').onclick = async () => {
     const runOne = async wi => { while(next < parts.length && !sttStop){ const [a, b] = parts[next++];
         const audio = await readPart(a, b); if(sttStop) break;
         const {out} = await ask(audio, opts, wi);
-        for(const c of madeUp(out.chunks || [])){ const txt = dedupe((c.text || '').trim()); if(!txt || /^[\[(].*[\])]$/.test(txt)) continue;
+        for(const c of heardLines(out, opts)){ const txt = c.text; if(!txt || /^[\[(].*[\])]$/.test(txt)) continue;
           const s = a + (c.timestamp[0] || 0), e = a + (c.timestamp[1] ?? (c.timestamp[0] + 3)); got.push({s, e: Math.max(e, s + .5), text: txt}); }
         finished++; useCues([...keep, ...got], 'so far'); show(); } };
     await Promise.all(Array.from({length: N}, (_, i) => runOne(i)));
@@ -1879,8 +1881,8 @@ function shortsRestore(){ let d = null; try{ d = JSON.parse(localStorage.getItem
   if(d){ for(const [k, id] of [['len', 'shLen'], ['n', 'shN'], ['fit', 'shFit'], ['pos', 'shPos'], ['size', 'shSize'], ['pick', 'shPick'], ['spoken', 'shLang'], ['words', 'shWords'], ['capStyle', 'shCaps']]) if(d[k] != null) $(id).value = d[k];
     for(const [k, id] of [['title', 'shTitle'], ['part', 'shPart'], ['face', 'shFace']]) if(d[k] != null) $(id).checked = d[k];
     if(Array.isArray(d.list)) shorts = d.list;
-    // shorts saved by an older version: captions without subtitles came from the sound, and the title could be the whole file name
-    for(const x of shorts){ if(x.caps && !cues.length) x.heard ??= true; if(videoName && x.title === rawName(videoName)) x.title = shName(); } }
+    // shorts saved by an older version: captions without subtitles came from the sound, Indian languages were written by a much weaker model (heard: true, now 2), and the title could be the whole file name
+    for(const x of shorts){ if(x.caps && !cues.length) x.heard ??= true; if(x.caps && x.heard === true && isIndic({language: d.spoken})){ delete x.caps; delete x.heard; } if(videoName && x.title === rawName(videoName)) x.title = shName(); } }
   shLook(); renderShorts(); }
 function shortsDrop(){ shorts.forEach(dropMedia); shorts = []; shCur = null; renderShorts(); }
 function shortsUnload(){ shPause(); if(shVid.src){ URL.revokeObjectURL(shVid.src); shVid.removeAttribute('src'); shVid.load(); }
@@ -2050,17 +2052,21 @@ function shUnhear(){ let made = false; for(const x of shorts) if(x.caps && x.hea
   renderShorts(); shortsSave(); shDraw(); if(made) shSay('The captions changed, so make the shorts again.'); }
 // new subtitles were opened: they replace captions from the sound when they fit the language
 function shCuesNew(){ if(!shRec && $('shSrc').value === 'open' && shorts.length){ if(shHear()) renderShorts(); else shUnhear(); } }
+// does the small Whisper hear the same English words that the subtitles have?
+async function shSpeaksEnglish(x, sound){
+  const words = t => (t.toLowerCase().match(/[a-z']{3,}/g) || []), want = words(shSubsIn(x).map(c => c.text).join(' ')); if(want.length < 3) return false;
+  const {out} = await ask(sound, {task: 'transcribe', language: 'english'}, 1), got = new Set(words(out.text || '')); return want.filter(w => got.has(w)).length / want.length > .4; }
 async function shCaption(list, force){
   // an exported video already has its captions in the picture
   const need = list.filter(x => force || ($('shCaps').value !== 'none' && $('shSrc').value !== 'made' && !(x.caps && x.heard) && !shCapsOf(x).length)); if(!need.length) return;
   const opts = {task: 'transcribe'}, auto = !force && shOtherLang(); if($('shLang').value) opts.language = $('shLang').value;
   shSay('Starting the speech engine…'); await getFF();
   for(let i = 0; i < need.length && !shStopAll; i++){ const x = need[i]; shBar(i / need.length); shSay(`Writing captions… short ${i + 1} of ${need.length}`);
-    const {out} = await ask(await soundPart(shFileNow(), x.s, x.e - x.s, true), opts, 0); if(shStopAll) return;
+    const sound = await soundPart(shFileNow(), x.s, x.e - x.s, true), copy = auto ? sound.slice() : null, {out} = await ask(sound, opts, 0); if(shStopAll) return;
     // the people speak English after all, so the English subtitles are right
-    if(auto && out.latin > .6) x.caps = shSubsIn(x).map(c => ({...c}));
-    else x.caps = madeUp(out.chunks || []).map(c => { const s = x.s + (c.timestamp[0] || 0); return {s, e: Math.min(x.e, Math.max(s + .5, x.s + (c.timestamp[1] ?? x.e - x.s))), text: dedupe((c.text || '').trim())}; }).filter(c => c.text && !/^[\[(].*[\])]$/.test(c.text));
-    x.heard = true; x.cs = x.s; x.ce = x.e; renderShorts(); shortsSave(); }
+    if(auto && (!isIndic(opts) || out.sure < .82) && await shSpeaksEnglish(x, copy)) x.caps = shSubsIn(x).map(c => ({...c}));
+    else x.caps = heardLines(out, opts).map(c => { const s = x.s + (c.timestamp[0] || 0); return {s, e: Math.min(x.e, Math.max(s + .5, x.s + (c.timestamp[1] ?? x.e - x.s))), text: c.text}; }).filter(c => c.text && !/^[\[(].*[\])]$/.test(c.text));
+    if(shStopAll){ delete x.caps; return; } x.heard = 2; x.cs = x.s; x.ce = x.e; renderShorts(); shortsSave(); }
   freeSpeech(); }
 $('shAdd').onclick = async () => {
   if(shRec) return toast('Wait, still working'); if(!await shReady()) return; shPause();
