@@ -14,7 +14,7 @@ A one-page app for making movie explanation videos. It runs in the phone or comp
 
 Speech model: Xenova/whisper-tiny (Apache-2.0), run with @xenova/transformers 2.17.2 (Apache-2.0), files in `stt/`.
 
-Speech model for Hindi and other Indian languages: Meta Omnilingual ASR 300M CTC int8 (Apache-2.0), exported by sherpa-onnx, run with ONNX Runtime Web (MIT), files in `stt/indic/`. The model itself (365 MB) comes from Hugging Face the first time and stays in the browser.
+Speech models for Hindi and other Indian languages: AI4Bharat IndicConformer large, CTC part (MIT), one per language, int8 ONNX files by OpenVoiceOS, run with ONNX Runtime Web (MIT), files in `stt/indic/`. The model of the chosen language (138 MB) comes from Hugging Face the first time and stays in the browser.
 
 Sound reader: ffmpeg.wasm (@ffmpeg/ffmpeg 0.12.15, MIT; @ffmpeg/core 0.12.10, GPL-2.0-or-later), files in `ff/`.
 
