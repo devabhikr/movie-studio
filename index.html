@@ -675,7 +675,7 @@ async function gif(t, len){
   await new Promise(r => setTimeout(r));
   return new Blob([encodeGIF(frames, w, h, Math.round(100/fps))], {type:'image/gif'}); }
 
-function pickMime(){ const list = ['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+function pickMime(){ const list = ['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
   for(const m of list) if(window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m; return ''; }
 
 // where a scene's clip starts and how long it is. With "clips as long as the voice" the clip covers the whole narration of the scene,
@@ -964,8 +964,10 @@ $('sayUse').onclick = () => {
     if(m){ const num = m[2] || m[3]; key = num ? +num : ({'परिचय':'intro','अंत':'outro'}[m[1]] || m[1].toLowerCase()); got[key] = line.slice(m[0].length).trim(); n++; }
     else if(key !== null && line.trim()) got[key] += ' ' + line.trim(); }
   if(!n) return toast('No "Scene 1:" lines found');
+  // AIs like bold labels (**Intro:** ...), which leaves stars in the text
+  for(const k in got) got[k] = got[k].replace(/\*\*/g, '').trim();
   if(got.intro != null) intro = got.intro; if(got.outro != null) outro = got.outro;
-  let used = 0; scenes.forEach((sc, i) => { if(got[i+1] != null){ sc.say = got[i+1].replace(/\*\*/g, ''); used++; } });
+  let used = 0; scenes.forEach((sc, i) => { if(got[i+1] != null){ sc.say = got[i+1]; used++; } });
   $('sayInfo').textContent = `${used} scenes got text` + (got.intro != null ? ', plus intro' : '') + (got.outro != null ? ' and outro' : '') + '.';
   renderScenes(); save(); drawStill(); };
 
@@ -1041,7 +1043,7 @@ function srcFor(g){
 function cutsFor(g){
   const sc = g.sc, cut = +$('vCut').value;
   if(sc.cuts && sc.cuts.length) return sc.cuts.slice();
-  const one = [sc.kind === 'shot' ? sc.shot : Math.max(sc.s, sc.shot - 1)];
+  const one = [Math.max(sc.s, sc.shot - 1)];
   const [a, b] = footage(sc, g.dur), span = b - a; if(!cut || span < 3) return one;
   const n = Math.min(Math.ceil(g.dur / cut), Math.max(1, Math.floor(span / 1.5))); if(n < 2) return one;
   const len = g.dur / n, last = Math.max(a, b - Math.min(len, span / n));
@@ -1215,7 +1217,7 @@ const cutAt = (g, t) => g.cuts && g.cuts.length > 1 ? Math.min(g.cuts.length - 1
 async function prepareAt(g, t){
   if(!g.sc) return;
   if(hasMovie()){ g.cuts = cutsFor(g); const k = g.cut = cutAt(g, t);
-    await seek(g.cuts[k] + (g.sc.kind === 'shot' ? 0 : Math.max(0, t - k * g.dur / g.cuts.length))); }
+    await seek(g.cuts[k] + Math.max(0, t - k * g.dur / g.cuts.length)); }
   else { const im = srcFor(g); if(im.decode) await im.decode().catch(() => {}); } }
 function pvOpen(){
   if(player) return player; if(!scenes.length){ toast('Add scenes first'); return null; }
@@ -1236,7 +1238,7 @@ async function pvLoad(i, seq){
 // keep the movie clip and the voice in step with the clock
 function pvMedia(force){
   const P = player; if(!P || !P.ready) return; const g = P.S[P.i];
-  if(g.sc && g.sc.kind !== 'shot' && hasMovie()){ vid.muted = true; vid.playbackRate = P.rate; if(P.playing){ if(vid.paused) vid.play().catch(() => {}); } else vid.pause(); }
+  if(g.sc && hasMovie()){ vid.muted = true; vid.playbackRate = P.rate; if(P.playing){ if(vid.paused) vid.play().catch(() => {}); } else vid.pause(); }
   pvVoice(force); bgmSync(force); }
 function pvVoice(force){
   const P = player, g = P.S[P.i], v = g.voice, t = P.T - g.at - (g.pre || 0);
@@ -1434,6 +1436,8 @@ function testText(lang){ const first = (voiceJobs()[0] || [])[1] || '';
     const bits = first.replace(/\s+/g, ' ').trim().match(/[^.!?।…。！？؟]+[.!?।…。！？؟]*/g) || [first]; let t = '';
     for(const b of bits){ if(t && (t + b).length > 180) break; t += b; } return t.trim().slice(0, 240); }
   return SAMPLE[lang] || SAMPLE.en; }
+// *word* marks a yellow caption word; the voice would read the stars aloud
+const spoken = t => t.replace(/\*/g, '').trim();
 let testAudio = null; const testCache = new Map();
 $('vTestVoice').onclick = async () => {
   if(!voiceMod) return toast('Voices are still loading'); if(busy || player?.rec) return toast('Wait, still working');
@@ -1442,7 +1446,7 @@ $('vTestVoice').onclick = async () => {
   let url = testCache.get(key);
   if(!url){ busy = true; $('vTestVoice').disabled = $('vMakeVoices').disabled = true; const t0 = performance.now();
     try { el.textContent = 'Testing this voice…';
-      const blob = await voiceMod.speak(id, text, (l, t) => { el.textContent = `Getting the voice (only the first time)… ${t ? Math.round(l / t * 100) + '%' : Math.round(l / 1048576) + ' MB'}`; }, undefined,
+      const blob = await voiceMod.speak(id, spoken(text), (l, t) => { el.textContent = `Getting the voice (only the first time)… ${t ? Math.round(l / t * 100) + '%' : Math.round(l / 1048576) + ' MB'}`; }, undefined,
         (d, tot) => { el.textContent = `Testing this voice… line ${Math.min(d + 1, tot)} of ${tot}`; });
       url = URL.createObjectURL(blob); testCache.set(key, url);
       el.textContent = `Test ready in ${fmt((performance.now() - t0) / 1000)}. Playing "${text.slice(0, 60)}${text.length > 60 ? '…' : ''}". Tap Test voice again to stop.`;
@@ -1469,7 +1473,7 @@ $('vMakeVoices').onclick = async () => {
   try {
     for(const [key, text] of jobs){ n++; let jobStart = 0;
       making = true; show();
-      const blob = await voiceMod.speak(id, text, (l, t) => { making = false; info.textContent = `Getting the voice (only the first time)… ${t ? Math.round(l / t * 100) + '%' : Math.round(l / 1048576) + ' MB'}`; }, undefined,
+      const blob = await voiceMod.speak(id, spoken(text), (l, t) => { making = false; info.textContent = `Getting the voice (only the first time)… ${t ? Math.round(l / t * 100) + '%' : Math.round(l / 1048576) + ' MB'}`; }, undefined,
         (d, tot) => { const now = performance.now(); if(!jobStart) jobStart = now; making = true;
           const chars = doneChars + (tot ? d / tot : 1) * text.length, ms = genMs + now - jobStart; pct = Math.min(100, chars / all * 100);
           if(chars > 0 && ms > 1500){ est = (all - chars) * ms / chars / 1000; estAt = now; } show(); });
