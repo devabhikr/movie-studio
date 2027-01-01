@@ -1,6 +1,6 @@
 // src/services/story/pcVoice.ts
 var PC_VOICE_URL = "http://127.0.0.1:7861";
-var NOT_RUNNING = 'The PC voice is not running. Double-click "Start ProDraw Voice" on your Desktop, wait until it says ready, then try again.';
+var NOT_RUNNING = 'PC की आवाज़ चालू नहीं है। Desktop पर "Start ProDraw Voice" खोलो, तैयार होने दो, फिर से कोशिश करो।';
 async function pcSpeak(text, lang, ref, expressive = 0.5, url = PC_VOICE_URL) {
   let res;
   try {
@@ -14,7 +14,7 @@ async function pcSpeak(text, lang, ref, expressive = 0.5, url = PC_VOICE_URL) {
       msg = (await res.json()).error ?? msg;
     } catch {
     }
-    throw new Error(`The PC voice could not make this line: ${msg}`);
+    throw new Error(`PC की आवाज़ यह लाइन नहीं बना पाई: ${msg}`);
   }
   return res.blob();
 }
@@ -123,7 +123,7 @@ var k = (who, name) => {
 var st = (lang, who, extra = "") => ({
   id: `st-${lang}-${who}`,
   lang,
-  name: `New ${who[0] === "F" ? "woman" : "man"} ${who[1]}${extra} \xB7 can laugh/sigh`,
+  name: `New ${who[0] === "F" ? "woman" : "man"} ${who[1]}${extra} \xB7 हंसी और आह भी`,
   engine: "supertonic",
   path: who,
   mb: 390
@@ -169,9 +169,9 @@ async function getBytes(url, onProgress) {
   try {
     res = await fetch(url);
   } catch {
-    throw new Error("Could not download the voice. Connect to the internet once to get it; after that it works offline.");
+    throw new Error("आवाज़ डाउनलोड नहीं हुई। एक बार इंटरनेट चालू करो, फिर बिना इंटरनेट चलेगी।");
   }
-  if (!res.ok) throw new Error(`Could not download the voice (error ${res.status}).`);
+  if (!res.ok) throw new Error(`आवाज़ डाउनलोड नहीं हुई (error ${res.status})।`);
   const total = Number(res.headers.get("content-length")) || 0;
   let bytes;
   if (res.body && onProgress) {
@@ -511,10 +511,11 @@ async function sayOne(rt, voice, info, text) {
   const big = (a) => BigInt64Array.from(a.map((n) => BigInt(n)));
   const ph = await phonemize(rt, config.espeak.voice, text);
   const feeds = {};
+  let styleRow = 0;
   if (info.engine === "kokoro") {
     const tokens = kokoroTokens(ph.phonemes.join(""));
     if (!tokens.length) return new Float32Array(0);
-    const row = Math.min(tokens.length, 510) - 1;
+    const row = styleRow = Math.min(tokens.length, 510) - 1;
     const ids = [0, ...tokens, 0];
     feeds[session.inputNames.includes("tokens") ? "tokens" : "input_ids"] = new ort.Tensor("int64", big(ids), [1, ids.length]);
     feeds.style = new ort.Tensor("float32", voice.style.slice(row * 256, row * 256 + 256), [1, 256]);
@@ -526,8 +527,16 @@ async function sayOne(rt, voice, info, text) {
     feeds.scales = new ort.Tensor("float32", Float32Array.from([config.inference.noise_scale, config.inference.length_scale / KID_SPEED, config.inference.noise_w]));
     if ((config.num_speakers ?? 1) > 1) feeds.sid = new ort.Tensor("int64", big([0]));
   }
-  const out = await session.run(feeds);
-  return trimQuiet(Float32Array.from(out[session.outputNames[0]].data), config.audio.sample_rate);
+  let pcm = Float32Array.from((await session.run(feeds))[session.outputNames[0]].data);
+  // the small (fp16) Kokoro model overflows on a few short lines, such as "शुभ रात्रि", and gives only NaN, which was heard as silence.
+  // The style made for a line one or a few sounds longer is almost the same and works.
+  for (const step of [1, 3, 8]) {
+    if (info.engine !== "kokoro" || !pcm.some(Number.isNaN)) break;
+    const row = Math.min(styleRow + step, 509);
+    const style = new ort.Tensor("float32", voice.style.slice(row * 256, row * 256 + 256), [1, 256]);
+    pcm = Float32Array.from((await session.run({ ...feeds, style }))[session.outputNames[0]].data);
+  }
+  return trimQuiet(pcm, config.audio.sample_rate);
 }
 async function speak(id, text, onProgress, pcOpts, onSay) {
   const pcInfo = voiceInfo(id);
