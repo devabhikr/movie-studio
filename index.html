@@ -1658,13 +1658,17 @@ $('srtDl').onclick = () => saveFile((slug(movieName()) || 'movie') + '.srt', sub
 let sttWorker = null, sttStop = false, audioCtx = null, mediaSrc = null, outGain = null;
 const STT_BASE = new URL('stt/', location.href).href;
 const sttWorkers = [];
-// Indian languages use their own models (stt/indic/worker.js), because the small Whisper cannot write them. It has no translation, so "Write in English" stays with Whisper.
+// Hindi uses TinyASR (stt/tiny/worker.js), the other Indian languages use their own models (stt/indic/worker.js), because the small Whisper cannot write them. It has no translation, so "Write in English" stays with Whisper.
 const INDIC = new Set(['hindi', 'bengali', 'marathi', 'gujarati', 'punjabi', 'tamil', 'telugu', 'kannada', 'malayalam', 'odia', 'nepali', 'urdu']);
 const isIndic = o => !!o && INDIC.has(o.language) && o.task !== 'translate';
-function getWorker(i = 0, indic = false){
-  if(sttWorkers[i] && sttWorkers[i].indic !== indic){ sttWorkers[i].terminate(); sttWorkers[i] = null; }
+const engineOf = o => !isIndic(o) ? 'whisper' : o.language === 'hindi' ? 'tiny' : 'indic';
+const MODEL_MB = {tiny: 32, indic: 138};
+// from here on the engine is sure that this language is spoken, and not English. They count it in different ways
+const SURE = {tiny: .3, indic: .82};
+function getWorker(i = 0, engine = 'whisper'){
+  if(sttWorkers[i] && sttWorkers[i].engine !== engine){ sttWorkers[i].terminate(); sttWorkers[i] = null; }
   if(sttWorkers[i]) return sttWorkers[i];
-  if(indic){ const w = sttWorkers[i] = new Worker(STT_BASE + 'indic/worker.js', {type: 'module'}); w.indic = true; return w; }
+  if(engine !== 'whisper'){ const w = sttWorkers[i] = new Worker(STT_BASE + engine + '/worker.js', {type: 'module'}); w.engine = engine; return w; }
   const code = `import {pipeline, env} from '${STT_BASE}transformers.min.js';
 env.allowRemoteModels = false; env.allowLocalModels = true; env.localModelPath = '${STT_BASE}models/'; env.useBrowserCache = false;
 env.backends.onnx.wasm.wasmPaths = '${STT_BASE}'; env.backends.onnx.wasm.numThreads = 1;
@@ -1674,12 +1678,12 @@ self.onmessage = async e => { const {id, audio, opts} = e.data;
     if(!audio){ self.postMessage({id, ready: true}); return; }
     const out = await asr(audio, Object.assign({chunk_length_s: 30, stride_length_s: 5, return_timestamps: true}, opts));
     self.postMessage({id, out}); } catch(err){ self.postMessage({id, error: String(err && err.message || err)}); } };`;
-  sttWorkers[i] = new Worker(URL.createObjectURL(new Blob([code], {type: 'text/javascript'})), {type: 'module'}); sttWorkers[i].indic = false;
+  sttWorkers[i] = new Worker(URL.createObjectURL(new Blob([code], {type: 'text/javascript'})), {type: 'module'}); sttWorkers[i].engine = engine;
   return sttWorkers[i]; }
 let reqId = 0;
-function ask(audio, opts, wi = 0){ const w = getWorker(wi, isIndic(opts)); const id = ++reqId;
+function ask(audio, opts, wi = 0){ const w = getWorker(wi, engineOf(opts)); const id = ++reqId;
   return new Promise((res, rej) => { const on = e => { const d = e.data;
-      if(d.progress){ const p = d.progress; if(p.status === 'progress' && p.file && /onnx/.test(p.file)) (shRec ? $('shInfo') : $('sttInfo')).textContent = `Getting the speech model${w.indic ? ', 138 MB' : ''} (only the first time)… ${Math.round(p.progress || 0)}%`; return; }
+      if(d.progress){ const p = d.progress; if(p.status === 'progress' && p.file && /onnx/.test(p.file)) (shRec ? $('shInfo') : $('sttInfo')).textContent = `Getting the speech model${MODEL_MB[w.engine] ? `, ${MODEL_MB[w.engine]} MB` : ''} (only the first time)… ${Math.round(p.progress || 0)}%`; return; }
       if(d.id !== id) return; w.removeEventListener('message', on); w.removeEventListener('error', er); d.error ? rej(new Error(d.error)) : res(d); };
     const er = e => { w.removeEventListener('message', on); rej(new Error(e.message || 'speech engine failed to start')); };
     w.addEventListener('message', on); w.addEventListener('error', er); w.postMessage({id, audio, opts}, audio ? [audio.buffer] : []); }); }
@@ -2060,11 +2064,12 @@ async function shCaption(list, force){
   // an exported video already has its captions in the picture
   const need = list.filter(x => force || ($('shCaps').value !== 'none' && $('shSrc').value !== 'made' && !(x.caps && x.heard) && !shCapsOf(x).length)); if(!need.length) return;
   const opts = {task: 'transcribe'}, auto = !force && shOtherLang(); if($('shLang').value) opts.language = $('shLang').value;
+  if(auto && isIndic(opts)) opts.sure = true;   // also ask how sure it is that this language is spoken
   shSay('Starting the speech engine…'); await getFF();
   for(let i = 0; i < need.length && !shStopAll; i++){ const x = need[i]; shBar(i / need.length); shSay(`Writing captions… short ${i + 1} of ${need.length}`);
     const sound = await soundPart(shFileNow(), x.s, x.e - x.s, true), copy = auto ? sound.slice() : null, {out} = await ask(sound, opts, 0); if(shStopAll) return;
     // the people speak English after all, so the English subtitles are right
-    if(auto && (!isIndic(opts) || out.sure < .82) && await shSpeaksEnglish(x, copy)) x.caps = shSubsIn(x).map(c => ({...c}));
+    if(auto && (!isIndic(opts) || !(out.sure >= SURE[engineOf(opts)])) && await shSpeaksEnglish(x, copy)) x.caps = shSubsIn(x).map(c => ({...c}));
     else x.caps = heardLines(out, opts).map(c => { const s = x.s + (c.timestamp[0] || 0); return {s, e: Math.min(x.e, Math.max(s + .5, x.s + (c.timestamp[1] ?? x.e - x.s))), text: c.text}; }).filter(c => c.text && !/^[\[(].*[\])]$/.test(c.text));
     if(shStopAll){ delete x.caps; return; } x.heard = 2; x.cs = x.s; x.ce = x.e; renderShorts(); shortsSave(); }
   freeSpeech(); }
