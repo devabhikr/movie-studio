@@ -1,6 +1,6 @@
 // src/services/story/pcVoice.ts
 var PC_VOICE_URL = "http://127.0.0.1:7861";
-var NOT_RUNNING = 'The PC voice is not running. Double-click "Start ProDraw Voice" on your Desktop, wait until it says ready, then try again.';
+var NOT_RUNNING = 'PC की आवाज़ चालू नहीं है। Desktop पर "Start ProDraw Voice" खोलो, तैयार होने दो, फिर से कोशिश करो।';
 async function pcSpeak(text, lang, ref, expressive = 0.5, url = PC_VOICE_URL) {
   let res;
   try {
@@ -14,7 +14,7 @@ async function pcSpeak(text, lang, ref, expressive = 0.5, url = PC_VOICE_URL) {
       msg = (await res.json()).error ?? msg;
     } catch {
     }
-    throw new Error(`The PC voice could not make this line: ${msg}`);
+    throw new Error(`PC की आवाज़ यह लाइन नहीं बना पाई: ${msg}`);
   }
   return res.blob();
 }
@@ -123,7 +123,7 @@ var k = (who, name) => {
 var st = (lang, who, extra = "") => ({
   id: `st-${lang}-${who}`,
   lang,
-  name: `New ${who[0] === "F" ? "woman" : "man"} ${who[1]}${extra} \xB7 can laugh/sigh`,
+  name: `New ${who[0] === "F" ? "woman" : "man"} ${who[1]}${extra} \xB7 हंसी और आह भी`,
   engine: "supertonic",
   path: who,
   mb: 390
@@ -169,9 +169,9 @@ async function getBytes(url, onProgress) {
   try {
     res = await fetch(url);
   } catch {
-    throw new Error("Could not download the voice. Connect to the internet once to get it; after that it works offline.");
+    throw new Error("आवाज़ डाउनलोड नहीं हुई। एक बार इंटरनेट चालू करो, फिर बिना इंटरनेट चलेगी।");
   }
-  if (!res.ok) throw new Error(`Could not download the voice (error ${res.status}).`);
+  if (!res.ok) throw new Error(`आवाज़ डाउनलोड नहीं हुई (error ${res.status})।`);
   const total = Number(res.headers.get("content-length")) || 0;
   let bytes;
   if (res.body && onProgress) {
